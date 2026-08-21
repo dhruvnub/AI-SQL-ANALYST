@@ -25,6 +25,13 @@ export const FloatingQueryBar: React.FC<FloatingQueryBarProps> = ({
       'Which category performed best?'
     ];
 
+    if (dataset.id === 'demo-ecommerce') return [
+      'What are the top 5 products by revenue?',
+      'Show the monthly sales trend for 2023.',
+      'Which category generated the most profit?',
+      'What is the average order value by payment method?'
+    ];
+
     const firstTable = dataset.tables[0];
     const colNamesLower = firstTable.columns.map((c) => c.name.toLowerCase());
     const hasItemType = colNamesLower.some((c) => c.includes('item') || c.includes('type') || c.includes('product'));

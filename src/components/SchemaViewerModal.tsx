@@ -40,27 +40,36 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="relative w-full max-w-5xl rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-6 shadow-2xl space-y-6 max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-4 shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--accent-color)] border border-[var(--surface-border)]">
-              <Layers className="h-5 w-5" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[var(--surface-border)] pb-4 shrink-0 gap-4">
+          <div className="flex items-center justify-between sm:justify-start w-full sm:w-auto">
+            <div className="flex items-center space-x-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--accent-color)] border border-[var(--surface-border)]">
+                <Layers className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 pr-2">
+                <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight flex items-center space-x-2">
+                  <span className="truncate">Database Schema</span>
+                  <span className="hidden sm:inline-block rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-mono text-[var(--accent-color)] border border-[var(--surface-border)] shrink-0">
+                    SQLite WASM
+                  </span>
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] truncate">
+                  {tables.length} tables • {relationships.length} detected relationships
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight flex items-center space-x-2">
-                <span>Database Schema & ER Diagram</span>
-                <span className="rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-mono text-[var(--accent-color)] border border-[var(--surface-border)]">
-                  SQLite WASM
-                </span>
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                {tables.length} tables • {relationships.length} detected relationships
-              </p>
-            </div>
+            {/* Mobile Close Button */}
+            <button
+              onClick={onClose}
+              className="sm:hidden shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 w-full sm:w-auto overflow-x-auto scrollbar-none pb-1 sm:pb-0 sm:overflow-visible">
             {/* Tab Switcher */}
-            <div className="flex items-center space-x-1 rounded-lg bg-[var(--bg-main)] p-1 border border-[var(--surface-border)]">
+            <div className="flex items-center space-x-1 rounded-lg bg-[var(--bg-main)] p-1 border border-[var(--surface-border)] shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('er_diagram')}
@@ -96,9 +105,10 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
               </button>
             </div>
 
+            {/* Desktop Close Button */}
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
+              className="hidden sm:block shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
             >
               <X className="h-5 w-5" />
             </button>

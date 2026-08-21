@@ -31,7 +31,7 @@
 ## 🚀 Live Demo
 
 *(Add your Vercel deployment link here once deployed!)*  
-**[👉 View Live Demo](https://your-vercel-link-here.vercel.app/)**
+**[👉 View Live Demo](https://ai-sql-analyst-dun.vercel.app/)**
 
 > **Note**: Don't have data on hand? You can use the built-in **"100 Sales Records"** demo dataset directly from the UI to test the AI capabilities instantly.
 
