@@ -31,13 +31,14 @@ export const AnalystResponse: React.FC<AnalystResponseProps> = ({
   const [showSQL, setShowSQL] = useState(false);
   const [copiedSQL, setCopiedSQL] = useState(false);
   const [showFullTable, setShowFullTable] = useState(false);
+  const [selectedChartType, setSelectedChartType] = useState<ChartType | null>(null);
   
   // Table state for full view
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
   
   const recommendation = useMemo(() => detectBestChart(result, plan), [result, plan]);
-  const activeChartType = recommendation.primaryType;
+  const activeChartType = selectedChartType || recommendation.primaryType;
 
   // Chart data
   const chartData = useMemo(() => {
@@ -144,22 +145,40 @@ export const AnalystResponse: React.FC<AnalystResponseProps> = ({
           )}
 
           {/* C. Primary Chart */}
-          {activeChartType !== 'kpi' && activeChartType !== 'table' && result.rows.length > 0 && premiumChartData && (
-            <div className="w-full h-72 p-4 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-              {activeChartType === 'bar' && (
-                <Bar data={premiumChartData as any} options={getChartOptions('bar', currency, currencySymbol) as any} />
-              )}
-              {activeChartType === 'horizontal_bar' && (
-                <Bar data={premiumChartData as any} options={getChartOptions('horizontal_bar', currency, currencySymbol) as any} />
-              )}
-              {activeChartType === 'line' && (
-                <Line data={premiumChartData as any} options={getChartOptions('line', currency, currencySymbol) as any} />
-              )}
-              {activeChartType === 'pie' && (
-                <Pie data={premiumChartData as any} options={getChartOptions('pie', currency, currencySymbol) as any} />
-              )}
-              {activeChartType === 'doughnut' && (
-                <Doughnut data={premiumChartData as any} options={getChartOptions('doughnut', currency, currencySymbol) as any} />
+          {result.rows.length > 0 && premiumChartData && (
+            <div className="w-full p-4 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
+              <div className="flex justify-end mb-4">
+                <select 
+                  className="bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-secondary)] text-xs rounded px-2 py-1 outline-none cursor-pointer hover:border-[var(--text-muted)] transition-colors"
+                  value={activeChartType}
+                  onChange={(e) => setSelectedChartType(e.target.value as ChartType)}
+                >
+                  <option value="bar">Bar Chart</option>
+                  <option value="horizontal_bar">Horizontal Bar</option>
+                  <option value="line">Line Chart</option>
+                  <option value="pie">Pie Chart</option>
+                  <option value="doughnut">Doughnut Chart</option>
+                  <option value="table">Data Table Only</option>
+                </select>
+              </div>
+              {activeChartType !== 'kpi' && activeChartType !== 'table' && (
+                <div className="h-72 w-full">
+                  {activeChartType === 'bar' && (
+                    <Bar data={premiumChartData as any} options={getChartOptions('bar', currency, currencySymbol) as any} />
+                  )}
+                  {activeChartType === 'horizontal_bar' && (
+                    <Bar data={premiumChartData as any} options={getChartOptions('horizontal_bar', currency, currencySymbol) as any} />
+                  )}
+                  {activeChartType === 'line' && (
+                    <Line data={premiumChartData as any} options={getChartOptions('line', currency, currencySymbol) as any} />
+                  )}
+                  {activeChartType === 'pie' && (
+                    <Pie data={premiumChartData as any} options={getChartOptions('pie', currency, currencySymbol) as any} />
+                  )}
+                  {activeChartType === 'doughnut' && (
+                    <Doughnut data={premiumChartData as any} options={getChartOptions('doughnut', currency, currencySymbol) as any} />
+                  )}
+                </div>
               )}
             </div>
           )}

@@ -79,12 +79,12 @@ export const FloatingQueryBar: React.FC<FloatingQueryBarProps> = ({
         
         {/* Suggestions (only show if no query and not disabled) */}
         {!disabled && query.length === 0 && !isProcessing && (
-          <div className="flex flex-wrap gap-2 mb-3 justify-center">
+          <div className="flex overflow-x-auto gap-2 mb-3 px-2 sm:px-0 sm:flex-wrap sm:justify-center scrollbar-none">
             {dynamicQuestions.map((q, idx) => (
               <button
                 key={idx}
                 onClick={() => handleSelectSample(q)}
-                className="px-3 py-1.5 rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-muted)] transition-colors whitespace-nowrap"
+                className="shrink-0 px-3 py-1.5 rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-muted)] transition-colors whitespace-nowrap"
               >
                 {q}
               </button>

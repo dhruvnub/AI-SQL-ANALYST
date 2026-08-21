@@ -42,13 +42,13 @@ export const AnalystHeader: React.FC<AnalystHeaderProps> = ({
         {dataset && (
           <button
             onClick={onOpenSchema}
-            className="flex items-center space-x-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
+            className="flex items-center space-x-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors max-w-[130px] sm:max-w-xs md:max-w-md"
           >
-            <Database className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <span>{dataset.name}</span>
-            <span className="text-[var(--text-muted)] px-1">·</span>
-            <span>{dataset.totalRows.toLocaleString()} rows</span>
-            <ChevronDown className="h-3 w-3 ml-1 opacity-50" />
+            <Database className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <span className="truncate">{dataset.name}</span>
+            <span className="hidden sm:inline text-[var(--text-muted)] px-1 shrink-0">·</span>
+            <span className="hidden sm:inline shrink-0">{dataset.totalRows.toLocaleString()} rows</span>
+            <ChevronDown className="h-3 w-3 shrink-0 ml-1 opacity-50" />
           </button>
         )}
 
