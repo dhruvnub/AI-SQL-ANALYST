@@ -28,9 +28,7 @@
 - **Dynamic Schema Detection**: Upload multiple CSV/Excel files and the platform will automatically infer data types, establish primary keys, and detect foreign key relationships to generate an interactive ER Diagram.
 - **Beautiful Analytical UI**: Designed with a premium, dark-mode SaaS aesthetic. Features comprehensive data tables, dynamically generated Chart.js visualizations, and a detailed query execution history drawer.
 
-## 🚀 Live Demo
-
-*(Add your Vercel deployment link here once deployed!)*  
+## 🚀 Live Demo 
 **[👉 View Live Demo](https://ai-sql-analyst-dun.vercel.app/)**
 
 > **Note**: Don't have data on hand? You can use the built-in **"100 Sales Records"** demo dataset directly from the UI to test the AI capabilities instantly.
