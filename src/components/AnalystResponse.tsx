@@ -147,19 +147,19 @@ export const AnalystResponse: React.FC<AnalystResponseProps> = ({
           {activeChartType !== 'kpi' && activeChartType !== 'table' && result.rows.length > 0 && premiumChartData && (
             <div className="w-full h-72 p-4 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
               {activeChartType === 'bar' && (
-                <Bar data={premiumChartData} options={getChartOptions(currency, currencySymbol, false)} />
+                <Bar data={premiumChartData as any} options={getChartOptions('bar', currency, currencySymbol) as any} />
               )}
               {activeChartType === 'horizontal_bar' && (
-                <Bar data={premiumChartData} options={getChartOptions(currency, currencySymbol, true)} />
+                <Bar data={premiumChartData as any} options={getChartOptions('horizontal_bar', currency, currencySymbol) as any} />
               )}
               {activeChartType === 'line' && (
-                <Line data={premiumChartData} options={getChartOptions(currency, currencySymbol, false)} />
+                <Line data={premiumChartData as any} options={getChartOptions('line', currency, currencySymbol) as any} />
               )}
               {activeChartType === 'pie' && (
-                <Pie data={premiumChartData} options={getChartOptions(currency, currencySymbol, false)} />
+                <Pie data={premiumChartData as any} options={getChartOptions('pie', currency, currencySymbol) as any} />
               )}
               {activeChartType === 'doughnut' && (
-                <Doughnut data={premiumChartData} options={getChartOptions(currency, currencySymbol, false)} />
+                <Doughnut data={premiumChartData as any} options={getChartOptions('doughnut', currency, currencySymbol) as any} />
               )}
             </div>
           )}
