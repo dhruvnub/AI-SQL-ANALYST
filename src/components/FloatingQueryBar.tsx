@@ -26,10 +26,10 @@ export const FloatingQueryBar: React.FC<FloatingQueryBarProps> = ({
     ];
 
     if (dataset.id === 'demo-ecommerce') return [
-      'What are the top 5 products by revenue?',
-      'Show the monthly sales trend for 2023.',
-      'Which category generated the most profit?',
-      'What is the average order value by payment method?'
+      'What are the top 5 products by total sales amount?',
+      'Show the monthly order trend for 2025.',
+      'Which customer segment has the highest total orders?',
+      'What is the average order amount by payment method?'
     ];
 
     const firstTable = dataset.tables[0];
