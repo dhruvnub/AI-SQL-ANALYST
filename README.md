@@ -94,7 +94,7 @@ While the natural language prompt and schema skeleton (table names, column names
 
 ## 👨‍💻 Author
 
-**Your Name**  
+**Dhruv Raturi**  
 - GitHub: [@dhruvnub](https://github.com/dhruvnub)
 - LinkedIn: [Your Profile](https://linkedin.com/in/your-profile)
 
