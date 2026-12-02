@@ -1,23 +1,14 @@
 import { TableSchema } from '../../data/dataTypes';
 import {
   MetricExpression,
-  col,
   sum,
-  avg,
   count,
-  min,
-  max,
-  add,
   sub,
   mul,
   div,
   constant,
   round,
   nullIf,
-  subquery,
-  caseWhen,
-  strftimeExpr,
-  lag,
   createProfitMarginExpression,
   createRatioExpression,
   createPercentageOfTotalExpression,
@@ -72,9 +63,8 @@ export function isIdColumn(c: any): boolean {
     c.isForeignKeyCandidate === true ||
     lower === 'id' ||
     lower.endsWith('_id') ||
-    lower.endsWith('id') ||
     lower.endsWith('_key') ||
-    lower.endsWith('key')
+    lower === 'key'
   );
 }
 
@@ -86,7 +76,8 @@ export function isIdColumn(c: any): boolean {
 export function resolveMetricColumn(
   requestedName: string | undefined,
   columns: any[],
-  preferredCategory?: string
+  preferredCategory?: string,
+  strict = false,
 ): string {
   // 1. Strict numeric non-ID columns
   const numericCols = columns.filter(
@@ -99,7 +90,7 @@ export function resolveMetricColumn(
   );
 
   if (numericCols.length === 0) {
-    return columns.find((c) => !isIdColumn(c))?.name || columns[0]?.name || 'value';
+    return strict ? '' : (columns.find((c) => !isIdColumn(c))?.name || columns[0]?.name || 'value');
   }
 
   const cleanReq = (requestedName || '').toLowerCase().replace(/[_\s]/g, '').trim();
@@ -115,7 +106,7 @@ export function resolveMetricColumn(
   }
 
   // 3. Stage 2: Substring / Word Match on requested name
-  if (cleanReq) {
+  if (cleanReq && !strict) {
     const subMatch = numericCols.find(
       (c) =>
         c.name.toLowerCase().replace(/[_\s]/g, '').includes(cleanReq) ||
@@ -152,7 +143,7 @@ export function resolveMetricColumn(
   const categoryKeywords: Record<string, string[]> = {
     profit: ['totalprofit', 'grossprofit', 'netprofit', 'profit', 'margin', 'netmargin', 'netincome', 'earnings', 'operatingprofit'],
     units: ['unitssold', 'totalunits', 'quantity', 'qty', 'units', 'volume', 'volumesold', 'count', 'piececount', 'itemcount'],
-    revenue: ['totalrevenue', 'grossrevenue', 'revenue', 'totalsales', 'grosssales', 'netsales', 'salesamount', 'totalamount', 'amount', 'sales', 'turnover'],
+    revenue: ['totalrevenue', 'totalitemprice', 'grossrevenue', 'revenue', 'totalsales', 'grosssales', 'netsales', 'salesamount', 'totalamount', 'amount', 'sales', 'turnover'],
     cost: ['totalcost', 'unitcost', 'cost', 'cogs', 'expense', 'expenditure', 'spending', 'totalexpense'],
     price: ['unitprice', 'price', 'sellingprice', 'avgprice', 'rate', 'unitrate'],
     discount: ['discountamount', 'discount', 'totaldiscount', 'rebate', 'discountpct'],
@@ -165,14 +156,17 @@ export function resolveMetricColumn(
     for (const kw of keywords) {
       const found = numericCols.find(
         (c) =>
+          (strict ? [c.name, c.originalName].some(name => name?.toLowerCase().replace(/[_\s]/g, '') === kw) : (
           c.name.toLowerCase().replace(/[_\s]/g, '') === kw ||
           c.name.toLowerCase().replace(/[_\s]/g, '').includes(kw) ||
           c.originalName?.toLowerCase().replace(/[_\s]/g, '') === kw ||
-          c.originalName?.toLowerCase().replace(/[_\s]/g, '').includes(kw)
+          c.originalName?.toLowerCase().replace(/[_\s]/g, '').includes(kw)))
       );
       if (found) return found.name;
     }
   }
+
+  if (strict) return '';
 
   // 5. Stage 4: Token Overlap / Jaccard-like Scoring for arbitrary domain metrics
   if (cleanReq) {
@@ -443,26 +437,6 @@ export class MetricRegistry {
           alias: def.alias || 'average_order_value',
           expression: round(div(sum(amountCol, table), nullIf(count(orderIdCol, table), 0)), decimals),
           unit: 'currency',
-        };
-      }
-
-      case 'difference': {
-        const leftCol = resolveMetricColumn(def.leftColumn || def.numeratorColumn, columns, 'revenue');
-        const rightCol = resolveMetricColumn(def.rightColumn || def.denominatorColumn, columns, 'cost');
-        return {
-          alias: def.alias || 'metric_difference',
-          expression: sub(sum(leftCol, table), sum(rightCol, table)),
-          unit: 'currency',
-        };
-      }
-
-      case 'ratio': {
-        const numCol = resolveMetricColumn(def.numeratorColumn || def.leftColumn, columns, 'revenue');
-        const denCol = resolveMetricColumn(def.denominatorColumn || def.rightColumn, columns, 'units');
-        return {
-          alias: def.alias || 'metric_ratio',
-          expression: createRatioExpression(numCol, denCol, table, decimals),
-          unit: 'number',
         };
       }
 

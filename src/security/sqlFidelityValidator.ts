@@ -48,7 +48,7 @@ export function validateSQLFidelity(plan: QueryPlan, sql: string): SQLFidelityRe
       }
 
       if (typeof filt.value === 'string' && filt.value.length > 0) {
-        const valClean = filt.value.replace(/'/g, '');
+        const valClean = filt.value.replaceAll("'", "''");
         if (!sql.toLowerCase().includes(valClean.toLowerCase())) {
           violations.push(`Generated SQL omitted filter predicate for value "${filt.value}" on column "${filt.field}".`);
         }

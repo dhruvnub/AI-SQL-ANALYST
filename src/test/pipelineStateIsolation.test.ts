@@ -1,3 +1,4 @@
+import { loadFixture } from './loadFixture';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { sqliteManager } from '../data/sqliteManager';
 import { TableSchema } from '../data/dataTypes';
@@ -38,31 +39,10 @@ describe('Pipeline State Isolation & Regression Test Suite', () => {
 
   beforeAll(async () => {
     await sqliteManager.initialize();
-    sqliteManager.executeQuery('DROP TABLE IF EXISTS "col_100000_sales_records";');
-    sqliteManager.executeQuery(`
-      CREATE TABLE "col_100000_sales_records" (
-        "region" TEXT,
-        "country" TEXT,
-        "item_type" TEXT,
-        "sales_channel" TEXT,
-        "order_priority" TEXT,
-        "order_date" TEXT,
-        "order_id" INTEGER PRIMARY KEY,
-        "ship_date" TEXT,
-        "units_sold" INTEGER,
-        "unit_price" REAL,
-        "unit_cost" REAL,
-        "total_revenue" REAL,
-        "total_cost" REAL,
-        "total_profit" REAL
-      );
-    `);
-
-    sqliteManager.executeQuery(`
-      INSERT INTO "col_100000_sales_records" VALUES
-      ('Europe', 'Germany', 'Cosmetics', 'Online', 'H', '2015-03-15', 101, '2015-03-20', 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0),
-      ('Europe', 'France', 'Cosmetics', 'Online', 'M', '2015-06-20', 102, '2015-06-25', 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0);
-    `);
+    await loadFixture(salesSchema, ["region", "country", "item_type", "sales_channel", "order_priority", "order_date", "order_id", "ship_date", "units_sold", "unit_price", "unit_cost", "total_revenue", "total_cost", "total_profit"], [
+      ["Europe", "Germany", "Cosmetics", "Online", "H", "2015-03-15", 101, "2015-03-20", 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0],
+      ["Europe", "France", "Cosmetics", "Online", "M", "2015-06-20", 102, "2015-06-25", 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0],
+    ]);
   });
 
   it('Regression Test: Successful query -> Ambiguous query -> State & Pipeline isolation', () => {

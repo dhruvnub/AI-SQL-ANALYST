@@ -30,31 +30,10 @@ ChartJS.register(
   Filler
 );
 
-export const PALETTE = [
-  '#6366F1', // Indigo primary
-  '#06B6D4', // Cyan
-  '#10B981', // Emerald
-  '#F59E0B', // Amber
-  '#F43F5E', // Rose
-  '#8B5CF6', // Purple
-  '#EC4899', // Pink
-  '#3B82F6', // Blue
-  '#14B8A6', // Teal
-  '#EAB308', // Yellow
-];
+export const PALETTE = ['#176858', '#73867f', '#a5947b', '#a6ada0', '#485c55'];
+export const PALETTE_BG = ['#278574', '#8d9f96', '#baa88c', '#bac2b4', '#5f7569'];
 
-export const PALETTE_BG = [
-  'rgba(99, 102, 241, 0.75)',
-  'rgba(6, 182, 212, 0.75)',
-  'rgba(16, 185, 129, 0.75)',
-  'rgba(245, 158, 11, 0.75)',
-  'rgba(244, 63, 94, 0.75)',
-  'rgba(139, 92, 246, 0.75)',
-  'rgba(236, 72, 153, 0.75)',
-  'rgba(59, 130, 246, 0.75)',
-  'rgba(20, 184, 166, 0.75)',
-  'rgba(234, 179, 8, 0.75)',
-];
+const chartFont = 'Aptos, Segoe UI, system-ui, sans-serif';
 
 function isPercentageMetric(metricName?: string): boolean {
   if (!metricName) return false;
@@ -99,10 +78,10 @@ export function buildChartData(
         {
           label: primaryMetric,
           data,
-          backgroundColor: PALETTE_BG.slice(0, labels.length),
-          borderColor: PALETTE.slice(0, labels.length),
+          backgroundColor: labels.map((_, index) => PALETTE_BG[index % PALETTE_BG.length]),
+          borderColor: '#fffefa',
           borderWidth: 2,
-          hoverOffset: 8,
+          hoverOffset: 2,
         },
       ],
     };
@@ -117,19 +96,19 @@ export function buildChartData(
     const isArea = chartType === 'area';
 
     return {
-      label: mCol.replace(/_/g, ' ').toUpperCase(),
+      label: mCol.replace(/_/g, ' ').replace(/^./, first => first.toUpperCase()),
       data,
-      backgroundColor: isArea ? `rgba(${idx === 0 ? '99, 102, 241' : '6, 182, 212'}, 0.25)` : bgColor,
+      backgroundColor: isArea ? color + '36' : bgColor,
       borderColor: color,
       borderWidth: 2,
-      borderRadius: chartType === 'bar' || chartType === 'horizontal_bar' ? 6 : 0,
+      borderRadius: chartType === 'bar' || chartType === 'horizontal_bar' ? 2 : 0,
       fill: isArea,
-      tension: 0.35,
+      tension: 0.18,
       pointBackgroundColor: color,
-      pointBorderColor: '#0B0F19',
+      pointBorderColor: '#fffefa',
       pointBorderWidth: 2,
       pointRadius: 4,
-      pointHoverRadius: 7,
+      pointHoverRadius: 5,
     };
   });
 
@@ -137,43 +116,45 @@ export function buildChartData(
 }
 
 /**
- * Returns customized dark theme options for Chart.js.
+ * Returns workspace options for Chart.js.
  */
 export function getChartOptions(
   chartType: ChartType,
   currency?: string,
   currencySymbol?: string,
-  primaryMetricName?: string
+  primaryMetricName?: string,
+  showSeriesLegend = true,
 ): ChartOptions<'bar' | 'line' | 'doughnut' | 'pie'> {
   const isHorizontal = chartType === 'horizontal_bar';
   const isPct = isPercentageMetric(primaryMetricName);
 
   return {
     responsive: true,
+    animation: false,
     maintainAspectRatio: false,
     indexAxis: isHorizontal ? 'y' : 'x',
     plugins: {
       legend: {
-        display: chartType === 'doughnut' || chartType === 'pie' || chartType === 'line' || chartType === 'area',
+        display: chartType === 'doughnut' || chartType === 'pie' || showSeriesLegend,
         position: 'top',
         labels: {
-          color: '#94A3B8',
-          font: { family: 'Inter', size: 12, weight: 500 },
+          color: '#58625c',
+          font: { family: chartFont, size: 12, weight: 500 },
           boxWidth: 12,
           boxHeight: 12,
           usePointStyle: true,
         },
       },
       tooltip: {
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        titleColor: '#F8FAFC',
-        bodyColor: '#E2E8F0',
+        backgroundColor: '#24352f',
+        titleColor: '#fffefa',
+        bodyColor: '#eeeae3',
         borderColor: 'rgba(255, 255, 255, 0.12)',
         borderWidth: 1,
         padding: 12,
         cornerRadius: 8,
-        titleFont: { family: 'Inter', size: 13, weight: 600 },
-        bodyFont: { family: 'Inter', size: 12 },
+        titleFont: { family: chartFont, size: 13, weight: 600 },
+        bodyFont: { family: chartFont, size: 12 },
         callbacks: {
           label: (context) => {
             const rawVal = context.raw as number;
@@ -192,16 +173,14 @@ export function getChartOptions(
       ? undefined
       : {
           x: {
-            grid: {
-              color: 'rgba(255, 255, 255, 0.05)',
-            },
+            grid: { display: isHorizontal, color: '#e7e5de' },
             ticks: {
-              color: '#94A3B8',
-              font: { family: 'Inter', size: 11 },
+              color: '#58625c',
+              font: { family: chartFont, size: 11 },
               maxRotation: 45,
-              callback: function (value, index) {
+              callback: function (value) {
                 if (isHorizontal) {
-                  const num = Number(this.getLabelForValue(index as number) || value);
+                  const num = Number(value);
                   if (isPct) return `${num.toFixed(1)}%`;
                   return formatValue(num, currency, currencySymbol);
                 }
@@ -211,12 +190,13 @@ export function getChartOptions(
           },
           y: {
             grid: {
-              color: 'rgba(255, 255, 255, 0.05)',
+              color: '#e7e5de',
             },
             ticks: {
-              color: '#94A3B8',
-              font: { family: 'Inter', size: 11 },
-              callback: (value) => {
+              color: '#58625c',
+              font: { family: chartFont, size: 11 },
+              callback: function (value) {
+                if (isHorizontal) return this.getLabelForValue(value as number);
                 const num = Number(value);
                 if (isPct) {
                   return `${num.toFixed(1)}%`;

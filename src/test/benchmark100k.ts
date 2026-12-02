@@ -1,3 +1,4 @@
+import { loadFixture } from './loadFixture';
 import { sqliteManager } from '../data/sqliteManager';
 import { TableSchema } from '../data/dataTypes';
 import { createFallbackQueryPlan, validateQueryPlan } from '../ai/queryPlanner';
@@ -18,25 +19,6 @@ async function run100kBenchmark() {
   console.log(`✓ SQLite WASM Initialized in ${initMs.toFixed(2)} ms.\n`);
 
   console.log('Creating schema and generating 100,000 sales records...');
-  sqliteManager.executeQuery('DROP TABLE IF EXISTS "sales_records";');
-  sqliteManager.executeQuery(`
-    CREATE TABLE "sales_records" (
-      "region" TEXT,
-      "country" TEXT,
-      "item_type" TEXT,
-      "sales_channel" TEXT,
-      "order_priority" TEXT,
-      "order_date" TEXT,
-      "order_id" INTEGER PRIMARY KEY,
-      "units_sold" INTEGER,
-      "unit_price" REAL,
-      "unit_cost" REAL,
-      "total_revenue" REAL,
-      "total_cost" REAL,
-      "total_profit" REAL
-    );
-  `);
-
   const regions = ['Europe', 'Asia', 'Sub-Saharan Africa', 'North America', 'Central America and the Caribbean', 'Middle East and North Africa', 'Australia and Oceania'];
   const countries = ['Russia', 'France', 'Germany', 'UK', 'China', 'Japan', 'India', 'Canada', 'USA', 'Kenya', 'Nigeria', 'Mexico', 'Australia', 'Brazil', 'Egypt'];
   const itemTypes = ['Cosmetics', 'Clothes', 'Baby Food', 'Beverages', 'Meat', 'Fruits', 'Office Supplies', 'Personal Care', 'Household', 'Vegetables', 'Snacks', 'Cereal'];
@@ -44,39 +26,26 @@ async function run100kBenchmark() {
   const priorities = ['H', 'M', 'L', 'C'];
   const years = ['2012', '2013', '2014', '2015', '2016', '2017'];
 
-  // Insert 100,000 rows in fast batch transactions of 5,000
   const totalRows = 100000;
-  const batchSize = 5000;
-  const insertStart = performance.now();
-
-  for (let b = 0; b < totalRows; b += batchSize) {
-    const values: string[] = [];
-    for (let i = 0; i < batchSize; i++) {
-      const id = b + i + 1;
-      const reg = regions[(id * 7) % regions.length];
-      const country = countries[(id * 11) % countries.length];
-      const item = itemTypes[(id * 13) % itemTypes.length];
-      const chan = channels[(id * 3) % channels.length];
-      const prio = priorities[(id * 5) % priorities.length];
-      const yr = years[(id * 17) % years.length];
-      const month = String((id % 12) + 1).padStart(2, '0');
-      const day = String((id % 28) + 1).padStart(2, '0');
-      const orderDate = `${yr}-${month}-${day}`;
-      const units = 500 + ((id * 37) % 9500);
-      const price = 20.0 + ((id * 19) % 600);
-      const cost = Math.round(price * 0.65 * 100) / 100;
-      const rev = Math.round(units * price * 100) / 100;
-      const totCost = Math.round(units * cost * 100) / 100;
-      const profit = Math.round((rev - totCost) * 100) / 100;
-
-      values.push(`('${reg}','${country}','${item}','${chan}','${prio}','${orderDate}',${id},${units},${price},${cost},${rev},${totCost},${profit})`);
-    }
-
-    sqliteManager.executeQuery(`BEGIN TRANSACTION; INSERT INTO "sales_records" VALUES ${values.join(',')}; COMMIT;`);
+  const values: (string | number)[][] = [];
+  for (let id = 1; id <= totalRows; id++) {
+    const reg = regions[id % regions.length];
+    const country = countries[(id * 11) % countries.length];
+    const item = itemTypes[(id * 13) % itemTypes.length];
+    const chan = channels[(id * 3) % channels.length];
+    const prio = priorities[(id * 5) % priorities.length];
+    const yr = years[(id * 17) % years.length];
+    const month = String((id % 12) + 1).padStart(2, '0');
+    const day = String((id % 28) + 1).padStart(2, '0');
+    const orderDate = `${yr}-${month}-${day}`;
+    const units = 500 + ((id * 37) % 9500);
+    const price = 20.0 + ((id * 19) % 600);
+    const cost = Math.round(price * 0.65 * 100) / 100;
+    const rev = Math.round(units * price * 100) / 100;
+    const totCost = Math.round(units * cost * 100) / 100;
+    const profit = Math.round((rev - totCost) * 100) / 100;
+    values.push([reg, country, item, chan, prio, orderDate, id, units, price, cost, rev, totCost, profit]);
   }
-
-  const insertMs = performance.now() - insertStart;
-  console.log(`✓ 100,000 rows ingested & indexed in ${insertMs.toFixed(2)} ms (${Math.round(totalRows / (insertMs / 1000))} rows/sec).\n`);
 
   const salesSchema: TableSchema = {
     name: 'sales_records',
@@ -101,6 +70,11 @@ async function run100kBenchmark() {
       { name: 'total_profit', originalName: 'Total Profit', sqliteType: 'REAL', inferredType: 'REAL', nullable: false, nullPercentage: 0, uniqueCount: totalRows, totalCount: totalRows, isPrimaryKeyCandidate: false, isForeignKeyCandidate: false, sampleValues: [500000.0] },
     ],
   };
+
+  const insertStart = performance.now();
+  await loadFixture(salesSchema, salesSchema.columns.map(column => column.name), values);
+  const insertMs = performance.now() - insertStart;
+  console.log('100,000 rows loaded in ' + insertMs.toFixed(2) + ' ms.');
 
   const tables = [salesSchema];
 

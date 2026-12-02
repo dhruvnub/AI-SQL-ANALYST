@@ -2,21 +2,15 @@ import { describe, it, expect } from 'vitest';
 import {
   col,
   sum,
-  avg,
-  count,
   mul,
   div,
   constant,
-  round,
   nullIf,
   createProfitMarginExpression,
-  createRatioExpression,
-  createPercentageOfTotalExpression,
   compileMetricExpression,
-  validateMetricExpression,
 } from '../ai/expressions/metricExpression';
 import { TableSchema } from '../data/dataTypes';
-import { createFallbackQueryPlan, validateQueryPlan, QueryPlan } from '../ai/queryPlanner';
+import { createFallbackQueryPlan } from '../ai/queryPlanner';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
 
 describe('Generic AST Expression Engine & Compiler', () => {

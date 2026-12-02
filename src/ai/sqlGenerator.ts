@@ -110,7 +110,7 @@ function formatMetricSelect(metric: QueryPlanMetric, allMetrics: QueryPlanMetric
       expr = `SUM(${rawCol})`;
       break;
     case 'AVG':
-      expr = `ROUND(AVG(${rawCol}), 2)`;
+      expr = `AVG(${rawCol})`;
       break;
     case 'COUNT':
       expr = `COUNT(${rawCol})`;
@@ -140,67 +140,38 @@ function formatMetricSelect(metric: QueryPlanMetric, allMetrics: QueryPlanMetric
  * Formats a filter into a SQL WHERE fragment.
  */
 function formatFilter(filter: QueryPlanFilter): string {
-  const rawCol = quoteColumnWithTable(filter.field, filter.table);
+  const rawColumn = quoteColumnWithTable(filter.field, filter.table);
+  const formats = { YEAR: '%Y', MONTH: '%m', YEAR_MONTH: '%Y-%m' };
+  const operator = filter.operator;
+  const datePart = operator === 'YEAR' || operator === 'MONTH' || operator === 'YEAR_MONTH'
+    ? operator : filter.dateExtraction;
+  const column = datePart ? 'strftime(' + sqlString(formats[datePart]) + ', ' + rawColumn + ')' : rawColumn;
 
-  if (filter.operator === 'IS NULL' || filter.operator === ('IS' as any) && filter.value === null) {
-    return `${rawCol} IS NULL`;
+  if (operator === 'IS NULL' || operator === 'IS NOT NULL') return column + ' ' + operator;
+
+  function literal(value: unknown) {
+    if (datePart) return sqlString(datePart === 'MONTH' ? String(value).padStart(2, '0') : String(value));
+    if (typeof value === 'number') return String(value);
+    if (typeof value === 'boolean') return value ? '1' : '0';
+    return sqlString(String(value));
   }
 
-  if (filter.operator === 'IS NOT NULL' || filter.operator === ('IS NOT' as any) && filter.value === null) {
-    return `${rawCol} IS NOT NULL`;
+  if (operator === 'BETWEEN') {
+    if (!Array.isArray(filter.value) || filter.value.length !== 2) throw new Error('BETWEEN requires two endpoints.');
+    return column + ' BETWEEN ' + literal(filter.value[0]) + ' AND ' + literal(filter.value[1]);
   }
-
-  if (filter.operator === 'YEAR' || filter.dateExtraction === 'YEAR') {
-    const yearVal = String(filter.value).replace(/['"]/g, '');
-    return `strftime('%Y', ${rawCol}) = '${yearVal}'`;
+  if (operator === 'IN') {
+    if (!Array.isArray(filter.value) || !filter.value.length) throw new Error('IN requires at least one value.');
+    return column + ' IN (' + filter.value.map(literal).join(', ') + ')';
   }
+  if (operator === 'LIKE') return column + ' LIKE ' + sqlString('%' + String(filter.value) + '%');
 
-  if (filter.operator === 'MONTH' || filter.dateExtraction === 'MONTH') {
-    const monthVal = String(filter.value).padStart(2, '0').replace(/['"]/g, '');
-    return `strftime('%m', ${rawCol}) = '${monthVal}'`;
-  }
+  const comparison = operator === 'YEAR' || operator === 'MONTH' || operator === 'YEAR_MONTH' ? '=' : operator;
+  return column + ' ' + comparison + ' ' + literal(filter.value);
+}
 
-  if (filter.operator === 'YEAR_MONTH' || filter.dateExtraction === 'YEAR_MONTH') {
-    const ymVal = String(filter.value).replace(/['"]/g, '');
-    return `strftime('%Y-%m', ${rawCol}) = '${ymVal}'`;
-  }
-
-  if (filter.operator === 'BETWEEN') {
-    if (Array.isArray(filter.value) && filter.value.length === 2) {
-      const start = filter.value[0];
-      const end = filter.value[1];
-      const dateExt = filter.dateExtraction as string | undefined;
-      if (dateExt === 'YEAR') {
-        return `strftime('%Y', ${rawCol}) BETWEEN '${start}' AND '${end}'`;
-      }
-      if (dateExt === 'YEAR_MONTH') {
-        return `strftime('%Y-%m', ${rawCol}) BETWEEN '${start}' AND '${end}'`;
-      }
-      return `${rawCol} BETWEEN '${start}' AND '${end}'`;
-    }
-  }
-
-  if (filter.operator === 'IN' && Array.isArray(filter.value)) {
-    const valList = filter.value
-      .map((v) => (typeof v === 'number' ? v : `'${String(v).replace(/'/g, "''")}'`))
-      .join(', ');
-    return `${rawCol} IN (${valList})`;
-  }
-
-  if (filter.operator === 'LIKE') {
-    return `${rawCol} LIKE '%${String(filter.value).replace(/'/g, "''")}%'`;
-  }
-
-  if (typeof filter.value === 'boolean') {
-    return `${rawCol} ${filter.operator} ${filter.value ? 1 : 0}`;
-  }
-
-  const formattedVal =
-    typeof filter.value === 'number'
-      ? filter.value
-      : `'${String(filter.value).replace(/'/g, "''")}'`;
-
-  return `${rawCol} ${filter.operator} ${formattedVal}`;
+function sqlString(value: string): string {
+  return "'" + value.replaceAll("'", "''") + "'";
 }
 
 /**

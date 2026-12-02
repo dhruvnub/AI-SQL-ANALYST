@@ -72,4 +72,26 @@ describe('SQLite WASM Database Manager', () => {
     expect(result.columns).toContain('product_name');
     expect(result.columns).toContain('total_units_sold');
   });
+
+  it('keeps the previous dataset when a replacement cannot be loaded', async () => {
+    const invalid = { name: 'replacement', fileName: 'replacement.csv', headers: ['id'], rows: [{ id: 1 }, { id: 1 }] };
+    const [schema] = analyzeDataset([invalid]);
+    await expect(sqliteManager.loadTables([invalid], [{ ...schema, primaryKeys: ['id'] }])).rejects.toThrow();
+    expect(sqliteManager.getTables()).not.toContain('replacement');
+    expect(sqliteManager.getTableRowCount('orders')).toBe(680);
+  });
+
+  it('rejects writes through the query API and preserves the loaded data', () => {
+    expect(() => sqliteManager.executeQuery('CREATE TABLE another_table (id INTEGER)')).toThrow();
+    expect(sqliteManager.getTables()).not.toContain('another_table');
+    expect(sqliteManager.getTableRowCount('orders')).toBe(680);
+  });
+
+  it('retains column names when an analytical result is empty', () => {
+    expect(sqliteManager.executeQuery('SELECT order_id FROM orders WHERE 1 = 0;')).toMatchObject({
+      columns: ['order_id'],
+      rows: [],
+      rowCount: 0,
+    });
+  });
 });

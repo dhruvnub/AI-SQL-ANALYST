@@ -1,3 +1,5 @@
+import type { DateOrder } from './spreadsheetDates';
+
 export type SQLiteDataType = 'INTEGER' | 'REAL' | 'TEXT' | 'BLOB' | 'NULL';
 
 export type InferredDataType = 'INTEGER' | 'REAL' | 'TEXT' | 'DATE' | 'TIMESTAMP' | 'BOOLEAN';
@@ -14,6 +16,7 @@ export interface ColumnSchema {
   isPrimaryKeyCandidate: boolean;
   isForeignKeyCandidate: boolean;
   sampleValues: (string | number | boolean | null)[];
+  dateOrder?: DateOrder;
   minDate?: string;
   maxDate?: string;
   availableYears?: string[];
@@ -70,7 +73,8 @@ export interface DatasetMetadata {
   totalTables: number;
   aiDescription?: string;
   currency?: string; // e.g. 'INR', 'USD', 'EUR', or undefined for neutral
-  currencySymbol?: string; // e.g. '₹', '$', '€', or undefined
+  currencySymbol?: string;
+  currencyCodes?: string[]; // e.g. '₹', '$', '€', or undefined
 }
 
 export interface QueryResult {

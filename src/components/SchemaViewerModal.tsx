@@ -1,16 +1,14 @@
+import { ModalFrame } from './ModalFrame';
 import React, { useState } from 'react';
 import {
   X,
-  Database,
   Table as TableIcon,
   Key,
   Link,
   Layers,
-  Sparkles,
   Info,
   CheckCircle2,
   XCircle,
-  HelpCircle,
 } from 'lucide-react';
 import { RelationshipCandidate, TableSchema } from '../data/dataTypes';
 
@@ -20,6 +18,12 @@ interface SchemaViewerModalProps {
   tables: TableSchema[];
   relationships: RelationshipCandidate[];
   onToggleRelationship: (relId: string) => void;
+  isCurrentSaved: boolean;
+  savedName?: string;
+  onSave: () => void;
+  onForget: () => void;
+  isSaving: boolean;
+  storageMessage: string;
 }
 
 export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
@@ -28,6 +32,12 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
   tables,
   relationships,
   onToggleRelationship,
+  isCurrentSaved,
+  savedName,
+  onSave,
+  onForget,
+  isSaving,
+  storageMessage,
 }) => {
   const [activeTab, setActiveTab] = useState<'tables' | 'er_diagram' | 'relationships'>('er_diagram');
   const [selectedTable, setSelectedTable] = useState<string>(tables[0]?.name || '');
@@ -37,8 +47,21 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
   const currentTable = tables.find((t) => t.name === selectedTable) || tables[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-5xl rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-6 shadow-2xl space-y-6 max-h-[90vh] flex flex-col">
+    <ModalFrame label="Dataset schema" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)]">
+      <div className="dialog-card relative w-full max-w-5xl rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-6 max-h-[90vh] flex flex-col">
+        <div className="schema-storage order-last">
+          {!isCurrentSaved && (
+            <button type="button" onClick={onSave} disabled={isSaving} className="rounded border px-3 py-2 disabled:opacity-50">
+              {savedName ? 'Replace saved copy with this dataset' : 'Save dataset on this device'}
+            </button>
+          )}
+          {savedName && (
+            <button type="button" onClick={onForget} disabled={isSaving} className="rounded border px-3 py-2 disabled:opacity-50">
+              Forget saved dataset
+            </button>
+          )}
+          <span role="status">{storageMessage || (savedName ? 'Saved locally: ' + savedName : '')}</span>
+        </div>
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[var(--surface-border)] pb-4 shrink-0 gap-4">
           <div className="flex items-center justify-between sm:justify-start w-full sm:w-auto">
@@ -47,9 +70,9 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                 <Layers className="h-5 w-5" />
               </div>
               <div className="min-w-0 pr-2">
-                <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight flex items-center space-x-2">
-                  <span className="truncate">Database Schema</span>
-                  <span className="hidden sm:inline-block rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-mono text-[var(--accent-color)] border border-[var(--surface-border)] shrink-0">
+                <h2 className="text-lg font-semibold text-[var(--text-primary)] flex items-center space-x-2">
+                  <span className="truncate">Database schema</span>
+                  <span className="hidden sm:inline-block rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-xs font-mono text-[var(--accent-color)] border border-[var(--surface-border)] shrink-0">
                     SQLite WASM
                   </span>
                 </h2>
@@ -61,6 +84,7 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
             {/* Mobile Close Button */}
             <button
               onClick={onClose}
+              aria-label="Close dataset schema"
               className="sm:hidden shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
             >
               <X className="h-5 w-5" />
@@ -73,9 +97,9 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('er_diagram')}
-                className={`rounded px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
                   activeTab === 'er_diagram'
-                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] '
                     : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
@@ -84,20 +108,20 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('tables')}
-                className={`rounded px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
                   activeTab === 'tables'
-                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] '
                     : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
-                Table Inspector
+                Table inspector
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('relationships')}
-                className={`rounded px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded px-3 py-1 text-xs font-semibold transition-colors ${
                   activeTab === 'relationships'
-                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] '
                     : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
@@ -123,16 +147,15 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
               <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--bg-main)] p-6 min-h-[380px] relative overflow-x-auto">
                 <div className="mb-4 flex items-center justify-between text-xs text-[var(--text-muted)]">
                   <div className="flex items-center space-x-2">
-                    <Sparkles className="h-4 w-4 text-[var(--accent-color)]" />
-                    <span>Interactive Entity-Relationship Visual Map</span>
+                    <span>Table relationships</span>
                   </div>
-                  <div className="flex items-center space-x-4 text-[11px]">
+                  <div className="flex items-center space-x-4 text-xs">
                     <span className="flex items-center space-x-1">
-                      <span className="h-2 w-2 rounded-full bg-[var(--warning-color)]" />
+                      <span className="h-2 w-2 rounded bg-[var(--warning-color)]" />
                       <span>Primary Key</span>
                     </span>
                     <span className="flex items-center space-x-1">
-                      <span className="h-2 w-2 rounded-full bg-[var(--accent-color)]" />
+                      <span className="h-2 w-2 rounded bg-[var(--accent-color)]" />
                       <span>Foreign Key</span>
                     </span>
                   </div>
@@ -147,15 +170,15 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                         setSelectedTable(tbl.name);
                         setActiveTab('tables');
                       }}
-                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-lg hover:border-[var(--text-muted)] transition-all cursor-pointer group"
+                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 hover:border-[var(--text-muted)] transition-colors cursor-pointer group"
                     >
                       {/* Table Header */}
                       <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-2.5 mb-2.5">
                         <div className="flex items-center space-x-2">
                           <TableIcon className="h-4 w-4 text-[var(--accent-color)] group-hover:opacity-80 transition-colors" />
-                          <span className="font-bold text-sm text-[var(--text-primary)] font-mono">{tbl.name}</span>
+                          <span className="font-semibold text-sm text-[var(--text-primary)] font-mono">{tbl.name}</span>
                         </div>
-                        <span className="rounded bg-[var(--bg-main)] border border-[var(--surface-border)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] font-mono">
+                        <span className="rounded bg-[var(--bg-main)] border border-[var(--surface-border)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)] font-mono">
                           {tbl.rowCount} rows
                         </span>
                       </div>
@@ -173,13 +196,13 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                               )}
                               <span className="truncate text-[var(--text-secondary)]">{col.name}</span>
                             </div>
-                            <span className="text-[10px] text-[var(--text-muted)] shrink-0 ml-2">
+                            <span className="text-xs text-[var(--text-muted)] shrink-0 ml-2">
                               {col.sqliteType}
                             </span>
                           </div>
                         ))}
                         {tbl.columns.length > 7 && (
-                          <div className="text-[10px] text-[var(--text-muted)] pt-1 italic">
+                          <div className="text-xs text-[var(--text-muted)] pt-1 italic">
                             + {tbl.columns.length - 7} more columns...
                           </div>
                         )}
@@ -191,8 +214,8 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                 {/* Relationships list beneath */}
                 {relationships.length > 0 && (
                   <div className="mt-6 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-                      Active Schema Foreign Key Mappings
+                    <h4 className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
+                      Foreign key mappings
                     </h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
                       {relationships.filter((r) => r.confirmed).map((r) => (
@@ -222,9 +245,9 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                   <button
                     key={t.name}
                     onClick={() => setSelectedTable(t.name)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium font-mono transition-all shrink-0 border ${
+                    className={`rounded-lg px-3 py-2 text-xs font-medium font-mono transition-colors shrink-0 border ${
                       selectedTable === t.name
-                        ? 'bg-[var(--surface-card)] border-[var(--text-muted)] text-[var(--text-primary)] shadow-sm'
+                        ? 'bg-[var(--surface-card)] border-[var(--text-muted)] text-[var(--text-primary)] '
                         : 'bg-[var(--bg-main)] border-[var(--surface-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -236,7 +259,7 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
               {/* Selected Table Columns Details */}
               <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--bg-main)] overflow-x-auto">
                 <table className="w-full text-left text-xs text-[var(--text-secondary)]">
-                  <thead className="border-b border-[var(--surface-border)] bg-[var(--surface-card)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-mono">
+                  <thead className="border-b border-[var(--surface-border)] bg-[var(--surface-card)] text-xs text-[var(--text-muted)] font-mono">
                     <tr>
                       <th className="py-3 px-4">Column Name</th>
                       <th className="py-3 px-4">SQLite Type</th>
@@ -261,19 +284,19 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                         </td>
                         <td className="py-2.5 px-4">
                           {col.isPrimaryKeyCandidate && (
-                            <span className="inline-flex items-center space-x-1 rounded bg-[var(--warning-color)]/10 px-2 py-0.5 text-[10px] font-bold text-[var(--warning-color)] border border-[var(--warning-color)]/20">
+                            <span className="inline-flex items-center space-x-1 rounded bg-[var(--warning-color)]/10 px-2 py-0.5 text-xs font-semibold text-[var(--warning-color)] border border-[var(--warning-color)]/20">
                               <Key className="h-3 w-3" />
-                              <span>PRIMARY KEY</span>
+                              <span>Primary key</span>
                             </span>
                           )}
                           {col.isForeignKeyCandidate && (
-                            <span className="inline-flex items-center space-x-1 rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-color)] border border-[var(--surface-border)]">
+                            <span className="inline-flex items-center space-x-1 rounded bg-[var(--accent-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-color)] border border-[var(--surface-border)]">
                               <Link className="h-3 w-3" />
-                              <span>FOREIGN KEY</span>
+                              <span>Foreign key</span>
                             </span>
                           )}
                           {!col.isPrimaryKeyCandidate && !col.isForeignKeyCandidate && (
-                            <span className="text-[var(--text-muted)] text-[11px]">Standard</span>
+                            <span className="text-[var(--text-muted)] text-xs">Standard</span>
                           )}
                         </td>
                         <td className="py-2.5 px-4 font-mono text-[var(--text-secondary)]">
@@ -282,7 +305,7 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                         <td className="py-2.5 px-4 font-mono text-[var(--text-secondary)]">
                           {col.uniqueCount.toLocaleString()}
                         </td>
-                        <td className="py-2.5 px-4 text-[var(--text-secondary)] font-mono text-[11px] truncate max-w-xs">
+                        <td className="py-2.5 px-4 text-[var(--text-secondary)] font-mono text-xs truncate max-w-xs">
                           {col.sampleValues && col.sampleValues.length > 0
                             ? col.sampleValues.slice(0, 3).map((v) => JSON.stringify(v)).join(', ')
                             : 'N/A'}
@@ -322,7 +345,7 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                           <span className="text-[var(--text-muted)]">➔</span>
                           <span className="text-[var(--success-color)]">{rel.targetTable}.{rel.targetColumn}</span>
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-sans font-bold ${
+                            className={`rounded px-1.5 py-0.5 text-xs font-sans font-semibold ${
                               rel.confidence === 'High'
                                 ? 'bg-[var(--success-color)]/10 text-[var(--success-color)] border border-[var(--success-color)]/20'
                                 : rel.confidence === 'Medium'
@@ -341,7 +364,7 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleRelationship(rel.id)}
-                        className={`flex items-center space-x-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all border ${
+                        className={`flex items-center space-x-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors border ${
                           rel.confirmed
                             ? 'bg-[var(--success-color)]/10 text-[var(--success-color)] border-[var(--success-color)]/30 hover:bg-[var(--success-color)]/20'
                             : 'bg-[var(--surface-card)] text-[var(--text-muted)] border-[var(--surface-border)] hover:text-[var(--text-primary)]'
@@ -367,6 +390,6 @@ export const SchemaViewerModal: React.FC<SchemaViewerModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 };

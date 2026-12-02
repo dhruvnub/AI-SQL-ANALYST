@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from './preferences';
 import { AIProvider, ProviderType } from './types';
 import groqProvider from './groqProvider';
 import openRouterProvider from './openRouterProvider';
@@ -9,7 +10,7 @@ class ProviderManager {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(STORAGE_KEY_ACTIVE_PROVIDER) as ProviderType;
+      const stored = readPreference(STORAGE_KEY_ACTIVE_PROVIDER) as ProviderType;
       if (stored === 'groq' || stored === 'openrouter') {
         this.activeProviderType = stored;
       }
@@ -23,7 +24,7 @@ class ProviderManager {
   setActiveProviderType(type: ProviderType): void {
     this.activeProviderType = type;
     if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_PROVIDER, type);
+      writePreference(STORAGE_KEY_ACTIVE_PROVIDER, type);
     }
   }
 

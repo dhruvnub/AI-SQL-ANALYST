@@ -26,7 +26,7 @@ export function explainQueryPlan(question: string, plan: QueryPlan): QueryExplan
         calculations.push(`Profit margin is calculated as (profit / revenue) × 100${alias}`);
       } else if (m.aggregation === 'SUM') {
         const fieldName = m.field ? m.field.replace(/_/g, ' ') : 'values';
-        calculations.push(`Revenue and profit metrics are summed for each ${dimName}${alias}`);
+        calculations.push(`${fieldName} is summed for each ${dimName}${alias}`);
       } else if (m.aggregation === 'AVG') {
         calculations.push(`Average of ${m.field || 'values'}${alias}`);
       } else if (m.aggregation === 'COUNT') {

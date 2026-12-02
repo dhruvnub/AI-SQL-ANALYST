@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   MessageSquare,
-  Sparkles,
+  ListChecks,
   FileCode2,
   Terminal,
   ShieldCheck,
@@ -64,7 +64,7 @@ export const PipelineProgress: React.FC<PipelineProgressProps> = ({
     {
       id: 'ai',
       name: aiEngine === 'groq' ? 'Groq LPU' : aiEngine === 'openrouter' ? 'OpenRouter AI' : 'AST Engine',
-      icon: Sparkles,
+      icon: ListChecks,
       getStatus: () => {
         if (currentStage === 'understanding' || currentStage === 'planning') {
           return { status: 'active', label: 'Planning' };
@@ -175,79 +175,26 @@ export const PipelineProgress: React.FC<PipelineProgressProps> = ({
   ];
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl backdrop-blur-md">
-      <div className="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2">
-        <div className="flex items-center space-x-2">
-          <div className="h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Execution Pipeline
-          </span>
-        </div>
-
-        <div className="flex items-center space-x-2 text-xs">
-          {currentStage === 'complete' && executionTimeMs !== undefined && (
-            <span className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-400 border border-emerald-500/20">
-              SQLite: {executionTimeMs}ms
-            </span>
-          )}
-          {isBlockedOverall && (
-            <span className="inline-flex items-center space-x-1 rounded bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-400 border border-rose-500/30">
-              <AlertOctagon className="h-3 w-3" />
-              <span>BLOCKED: {securityRisk || 'REJECTED'}</span>
-            </span>
-          )}
-        </div>
+    <div className="pipeline-panel">
+      <div className="pipeline-heading">
+        <h4>Execution steps</h4>
+        {currentStage === 'complete' && executionTimeMs !== undefined && <span>{executionTimeMs} ms</span>}
+        {isBlockedOverall && <span className="form-error">Blocked{securityRisk ? ' · ' + securityRisk.toLowerCase() : ''}</span>}
       </div>
-
-      {/* Progress Steps Horizon */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-        {steps.map((step) => {
-          const Icon = step.icon;
+      <ol className="pipeline-steps">
+        {steps.map(step => {
           const { status, label } = step.getStatus();
-
-          let statusClass = 'border-slate-800 bg-slate-950/40 text-slate-500';
-          let iconColor = 'text-slate-500';
-
-          if (status === 'blocked') {
-            statusClass = 'border-rose-500/50 bg-rose-500/10 text-rose-300 shadow-glow-danger';
-            iconColor = 'text-rose-400';
-          } else if (status === 'skipped') {
-            statusClass = 'border-slate-800/40 bg-slate-950/20 text-slate-600 line-through';
-            iconColor = 'text-slate-600';
-          } else if (status === 'done') {
-            statusClass = 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300';
-            iconColor = 'text-emerald-400';
-          } else if (status === 'active') {
-            statusClass = 'border-indigo-500 bg-indigo-500/15 text-white shadow-glow-primary animate-pulse-subtle';
-            iconColor = 'text-indigo-400';
-          }
-
+          const Icon = status === 'active' ? Loader2 : status === 'blocked' ? AlertOctagon : status === 'done' ? CheckCircle2 : step.icon;
+          const statusLabel = /^[A-Z0-9 ]+$/.test(label) && label !== 'SQLITE' ? label[0] + label.slice(1).toLowerCase() : label;
           return (
-            <div
-              key={step.id}
-              className={`flex items-center space-x-2 rounded-lg border p-2 text-xs transition-all ${statusClass}`}
-            >
-              <div className="shrink-0">
-                {status === 'active' ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
-                ) : status === 'blocked' ? (
-                  <AlertOctagon className="h-4 w-4 text-rose-400" />
-                ) : status === 'done' ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Icon className={`h-4 w-4 ${iconColor}`} />
-                )}
-              </div>
-              <div className="min-w-0 flex-1 truncate">
-                <span className="block font-medium truncate">{step.name}</span>
-                <span className="text-[10px] opacity-75 font-mono">
-                  {label}
-                </span>
-              </div>
-            </div>
+            <li key={step.id} data-status={status}>
+              <Icon aria-hidden="true" className={status === 'active' ? 'animate-spin' : undefined} />
+              <span>{step.name}</span>
+              <small>{statusLabel}</small>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </div>
   );
 };

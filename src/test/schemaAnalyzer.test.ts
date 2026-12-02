@@ -65,3 +65,10 @@ describe('SchemaAnalyzer', () => {
     expect(schema.primaryKeys).toContain('customer_id');
   });
 });
+
+it('infers date order only when the column has unambiguous evidence', () => {
+  const dates = analyzeColumn('date', [{ date: '31/01/2025' }, { date: '03/02/2025' }]);
+  expect(dates).toMatchObject({ inferredType: 'DATE', dateOrder: 'DMY', minDate: '2025-01-31', maxDate: '2025-02-03' });
+  expect(analyzeColumn('date', [{ date: '03/02/2025' }]).inferredType).toBe('TEXT');
+  expect(analyzeColumn('date', [{ date: '2025-02-30' }]).inferredType).toBe('TEXT');
+});

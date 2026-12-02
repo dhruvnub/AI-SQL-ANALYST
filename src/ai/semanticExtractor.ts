@@ -1,4 +1,4 @@
-import { TableSchema, ColumnSchema } from '../data/dataTypes';
+import { TableSchema } from '../data/dataTypes';
 
 export interface ExtractedMetricRequirement {
   rawTerm: string;
@@ -147,7 +147,6 @@ export function extractSemanticRequirements(question: string, tables: TableSchem
   if (tables.length > 0) {
     // Collect all column names and sample values across tables
     const allColNames = tables.flatMap((t) => t.columns.map((c) => c.name.toLowerCase()));
-    const allColTokens = allColNames.flatMap((n) => n.split(/[_\s]+/));
 
     for (const entity of commonDomainEntities) {
       const matchedSynonym = entity.synonyms.find((syn) => {

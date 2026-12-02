@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TableSchema } from '../data/dataTypes';
-import { createFallbackQueryPlan, validateQueryPlan } from '../ai/queryPlanner';
+import { createFallbackQueryPlan } from '../ai/queryPlanner';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
 
 describe('Derived Metric Isolation & Contamination Prevention Test Suite', () => {

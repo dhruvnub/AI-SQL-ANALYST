@@ -1,3 +1,4 @@
+import { loadFixture } from './loadFixture';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { sqliteManager } from '../data/sqliteManager';
 import { TableSchema } from '../data/dataTypes';
@@ -6,7 +7,6 @@ import { extractSemanticRequirements } from '../ai/semanticExtractor';
 import { groundSemanticRequirements } from '../ai/schemaGrounding';
 import { validateSemanticFidelity } from '../ai/semanticFidelityValidator';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
-import { validateSQLFidelity } from '../security/sqlFidelityValidator';
 import { validateSQL } from '../security/sqlValidator';
 
 describe('Production Master Architectural Test Matrix (Categories A-L & Golden Tests 1-8)', () => {
@@ -39,35 +39,14 @@ describe('Production Master Architectural Test Matrix (Categories A-L & Golden T
 
   beforeAll(async () => {
     await sqliteManager.initialize();
-    sqliteManager.executeQuery('DROP TABLE IF EXISTS "col_100000_sales_records";');
-    sqliteManager.executeQuery(`
-      CREATE TABLE "col_100000_sales_records" (
-        "region" TEXT,
-        "country" TEXT,
-        "item_type" TEXT,
-        "sales_channel" TEXT,
-        "order_priority" TEXT,
-        "order_date" TEXT,
-        "order_id" INTEGER PRIMARY KEY,
-        "ship_date" TEXT,
-        "units_sold" INTEGER,
-        "unit_price" REAL,
-        "unit_cost" REAL,
-        "total_revenue" REAL,
-        "total_cost" REAL,
-        "total_profit" REAL
-      );
-    `);
-
-    sqliteManager.executeQuery(`
-      INSERT INTO "col_100000_sales_records" VALUES
-      ('Europe', 'Germany', 'Cosmetics', 'Online', 'H', '2015-03-15', 101, '2015-03-20', 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0),
-      ('Europe', 'France', 'Cosmetics', 'Online', 'M', '2015-06-20', 102, '2015-06-25', 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0),
-      ('Europe', 'UK', 'Clothes', 'Online', 'H', '2015-02-10', 103, '2015-02-15', 1500, 100.0, 40.0, 150000.0, 60000.0, 90000.0),
-      ('Europe', 'Germany', 'Clothes', 'Offline', 'L', '2014-07-25', 104, '2014-07-30', 2500, 100.0, 40.0, 250000.0, 100000.0, 150000.0),
-      ('Asia', 'Japan', 'Baby Food', 'Offline', 'H', '2014-08-12', 105, '2014-08-18', 3000, 250.0, 150.0, 750000.0, 450000.0, 300000.0),
-      ('Asia', 'China', 'Baby Food', 'Online', 'M', '2015-04-18', 106, '2015-04-22', 4000, 250.0, 150.0, 1000000.0, 600000.0, 400000.0);
-    `);
+    await loadFixture(salesSchema, ["region", "country", "item_type", "sales_channel", "order_priority", "order_date", "order_id", "ship_date", "units_sold", "unit_price", "unit_cost", "total_revenue", "total_cost", "total_profit"], [
+      ["Europe", "Germany", "Cosmetics", "Online", "H", "2015-03-15", 101, "2015-03-20", 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0],
+      ["Europe", "France", "Cosmetics", "Online", "M", "2015-06-20", 102, "2015-06-25", 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0],
+      ["Europe", "UK", "Clothes", "Online", "H", "2015-02-10", 103, "2015-02-15", 1500, 100.0, 40.0, 150000.0, 60000.0, 90000.0],
+      ["Europe", "Germany", "Clothes", "Offline", "L", "2014-07-25", 104, "2014-07-30", 2500, 100.0, 40.0, 250000.0, 100000.0, 150000.0],
+      ["Asia", "Japan", "Baby Food", "Offline", "H", "2014-08-12", 105, "2014-08-18", 3000, 250.0, 150.0, 750000.0, 450000.0, 300000.0],
+      ["Asia", "China", "Baby Food", "Online", "M", "2015-04-18", 106, "2015-04-22", 4000, 250.0, 150.0, 1000000.0, 600000.0, 400000.0],
+    ]);
   });
 
   // -------------------------------------------------------------
@@ -181,7 +160,6 @@ describe('Production Master Architectural Test Matrix (Categories A-L & Golden T
   describe('D. Multi-Metric Invariant Preservation', () => {
     it('D1: Revenue + Profit', () => {
       const q = 'Compare revenue and profit by region';
-      const reqs = extractSemanticRequirements(q, tables);
       const plan = createFallbackQueryPlan(q, tables);
       expect(plan.metrics).toHaveLength(2);
       expect(plan.metrics.some((m) => m.alias === 'total_revenue')).toBe(true);
@@ -268,7 +246,6 @@ describe('Production Master Architectural Test Matrix (Categories A-L & Golden T
   describe('G & H. Filters & Complex Queries', () => {
     it('G1: Multi-filter preservation: Online + Europe + 2015', () => {
       const q = 'Which item type generated the most profit from online sales in Europe during 2015?';
-      const reqs = extractSemanticRequirements(q, tables);
       const plan = createFallbackQueryPlan(q, tables);
 
       expect(plan.filters).toHaveLength(3);

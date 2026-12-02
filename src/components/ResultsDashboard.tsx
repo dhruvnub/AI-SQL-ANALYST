@@ -42,7 +42,11 @@ interface ResultsDashboardProps {
   isExecuting?: boolean;
 }
 
-export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
+export const ResultsDashboard: React.FC<ResultsDashboardProps> = props => (
+  <ResultsDashboardContent key={props.sql} {...props} />
+);
+
+const ResultsDashboardContent: React.FC<ResultsDashboardProps> = ({
   result,
   plan,
   insight,
@@ -71,16 +75,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  // Update active chart when new query runs
-  React.useEffect(() => {
-    setActiveChartType(recommendation.primaryType);
-    setEditedSQL(sql);
-    setIsEditingSQL(false);
-    setSandboxError(null);
-    setCurrentPage(1);
-  }, [sql, recommendation.primaryType]);
+  const pageSize = 10;
 
   // Copy helpers
   const handleCopySQL = () => {
@@ -244,7 +239,6 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         plan={plan || null}
         sql={sql}
         securityReport={secReport}
-        result={result}
       />
 
       {/* 1. Top KPI Summary Cards */}

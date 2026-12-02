@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from './preferences';
 import { AIProvider, AIModelOption, OPENROUTER_MODELS, LLMChatOptions, LLMMessage, LLMResponse, ProviderType } from './types';
 
 const STORAGE_KEY_API_KEY = 'aisql_openrouter_api_key';
@@ -14,42 +15,20 @@ export class OpenRouterProvider implements AIProvider {
   constructor() {
     // Load from browser-local storage if present
     if (typeof window !== 'undefined') {
-      const storedKey = localStorage.getItem(STORAGE_KEY_API_KEY);
-      if (storedKey) {
-        this.customApiKey = storedKey;
-      }
-      const storedModel = localStorage.getItem(STORAGE_KEY_MODEL);
+      writePreference(STORAGE_KEY_API_KEY, null);
+      const storedModel = readPreference(STORAGE_KEY_MODEL);
       if (storedModel && OPENROUTER_MODELS.some((m) => m.id === storedModel)) {
         this.selectedModel = storedModel;
       }
     }
   }
 
-  /**
-   * Returns current active API key (from localStorage or Vite env).
-   * Stored locally in this browser.
-   */
   getApiKey(): string | null {
-    if (this.customApiKey) return this.customApiKey;
-    const envKey = (import.meta as any).env?.VITE_OPENROUTER_API_KEY;
-    if (envKey && typeof envKey === 'string' && envKey.trim().length > 0) {
-      return envKey.trim();
-    }
-    return null;
+    return this.customApiKey;
   }
 
-  /**
-   * Sets or clears the browser-local API key.
-   */
   setApiKey(key: string | null): void {
-    this.customApiKey = key ? key.trim() : null;
-    if (typeof window !== 'undefined') {
-      if (key && key.trim()) {
-        localStorage.setItem(STORAGE_KEY_API_KEY, key.trim());
-      } else {
-        localStorage.removeItem(STORAGE_KEY_API_KEY);
-      }
-    }
+    this.customApiKey = key?.trim() || null;
   }
 
   /**
@@ -76,7 +55,7 @@ export class OpenRouterProvider implements AIProvider {
     if (OPENROUTER_MODELS.some((m) => m.id === modelId)) {
       this.selectedModel = modelId;
       if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_MODEL, modelId);
+        writePreference(STORAGE_KEY_MODEL, modelId);
       }
     }
   }
@@ -95,7 +74,7 @@ export class OpenRouterProvider implements AIProvider {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       throw new Error(
-        'OpenRouter API key is missing. Please enter your API key in Settings or configure VITE_OPENROUTER_API_KEY.'
+        'OpenRouter API key is missing. Please enter your API key in Settings.'
       );
     }
 
@@ -126,8 +105,6 @@ export class OpenRouterProvider implements AIProvider {
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
         let errorDetails = `HTTP ${response.status} ${response.statusText}`;
         try {
@@ -135,7 +112,7 @@ export class OpenRouterProvider implements AIProvider {
           if (errJson.error?.message) {
             errorDetails = errJson.error.message;
           }
-        } catch (e) {
+        } catch {
           // ignore parse error
         }
 
@@ -163,11 +140,12 @@ export class OpenRouterProvider implements AIProvider {
           : undefined,
       };
     } catch (err: any) {
-      clearTimeout(timeoutId);
       if (err.name === 'AbortError') {
         throw new Error(`OpenRouter request timed out after ${timeoutMs / 1000}s.`);
       }
       throw err;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -185,6 +163,7 @@ export class OpenRouterProvider implements AIProvider {
     try {
       const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: {
           'Authorization': `Bearer ${keyToTest}`,
           'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173',
@@ -204,7 +183,7 @@ export class OpenRouterProvider implements AIProvider {
         return { success: false, message: `Connection failed: ${msg}` };
       }
 
-      const data = await response.json();
+      await response.json();
       const matched = OPENROUTER_MODELS.find((m) => m.id === testModel);
       return {
         success: true,

@@ -1,16 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Sparkles,
-  Database,
-  Shield,
-  UploadCloud,
-  AlertOctagon,
-  AlertTriangle,
-} from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Table2 } from 'lucide-react';
 import { AnalystHeader } from './components/AnalystHeader';
 import { UploadScreen } from './components/UploadScreen';
 import { FloatingQueryBar } from './components/FloatingQueryBar';
-import { AnalystResponse } from './components/AnalystResponse';
 import { DevPanel } from './components/DevPanel';
 import { PipelineStage } from './components/PipelineProgress';
 import { SecurityDemoModal } from './components/SecurityDemoModal';
@@ -21,34 +13,42 @@ import { SettingsModal } from './components/SettingsModal';
 
 import { DatasetMetadata, QueryResult, RawParsedTable, RelationshipCandidate, TableSchema } from './data/dataTypes';
 import { generateDemoDataset } from './data/demoDataset';
-import { analyzeDataset, detectDatasetCurrency } from './data/schemaAnalyzer';
-import { detectRelationships } from './data/relationshipDetector';
-import sqliteManager from './data/sqliteManager';
+import { getActiveTables, inspectInWorker, queryDataset, replaceDataset } from './data/browserDatabase';
+
+import { forgetSavedDataset, readSavedDataset, saveDatasetLocally } from './data/savedDataset';
 
 import providerManager from './ai/providers/providerManager';
 import { AIEngineMode } from './ai/providers/types';
-import { generateDatasetSummary } from './ai/schemaInterpreter';
+import { describeDataset } from './ai/schemaInterpreter';
 import {
   QueryPlan,
   createQueryPlanWithAI,
   createFallbackQueryPlan,
 } from './ai/queryPlanner';
 import { generateSQLFromPlan } from './ai/sqlGenerator';
-import { explainQueryPlan, QueryExplanation } from './ai/sqlExplainer';
-import { generateBusinessInsights, computeDeterministicInsights, BusinessInsight } from './ai/insightsGenerator';
+import { computeDeterministicInsights, BusinessInsight } from './ai/insightsGenerator';
 import { extractSemanticRequirements } from './ai/semanticExtractor';
 import { groundSemanticRequirements } from './ai/schemaGrounding';
 import { validateSemanticFidelity } from './ai/semanticFidelityValidator';
 import { validateSQLFidelity } from './security/sqlFidelityValidator';
-import { validateSQL, ENABLE_SQL_SECURITY } from './security/sqlValidator';
+import { validateSQL } from './security/sqlValidator';
+import { createDirectQueryPlan } from './ai/directQueryPlanner';
+import { validateCurrencyScope, validateExecutionPlan, validateRequestedMeasures } from './ai/executionPlanValidator';
 import { SecurityReport } from './security/types';
+
+const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+
+const AnalystResponse = lazy(() => import('./components/AnalystResponse')
+  .then(module => ({ default: module.AnalystResponse })));
 
 export function App() {
   // Dataset & SQLite State
   const [dataset, setDataset] = useState<DatasetMetadata | null>(null);
-  const [_rawTables, setRawTables] = useState<RawParsedTable[]>([]);
-  const [dbReady, setDbReady] = useState(false);
+  const operationInProgress = useRef(false);
   const [isLoadingDataset, setIsLoadingDataset] = useState(false);
+  const [savedDataset, setSavedDataset] = useState<Pick<DatasetMetadata, 'id' | 'name'> | null>(null);
+  const [storageMessage, setStorageMessage] = useState('');
+  const [isSavingDataset, setIsSavingDataset] = useState(false);
 
   // AI Engine State
   const [aiMode, setAiMode] = useState<AIEngineMode>(
@@ -63,7 +63,6 @@ export function App() {
   const [currentSQL, setCurrentSQL] = useState<string>('');
   const [currentResult, setCurrentResult] = useState<QueryResult | null>(null);
   const [currentInsight, setCurrentInsight] = useState<BusinessInsight | null>(null);
-  const [currentExplanation, setCurrentExplanation] = useState<QueryExplanation | null>(null);
   const [securityReport, setSecurityReport] = useState<SecurityReport | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
 
@@ -78,357 +77,243 @@ export function App() {
   // Query History
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
-  // Initialize SQLite WASM on startup
-  useEffect(() => {
-    sqliteManager
-      .init()
-      .then(() => setDbReady(true))
-      .catch((err) => console.error('SQLite init error:', err));
-  }, []);
-
-  // Load Built-in Demo Dataset (Explicitly configured as INR)
-  const handleLoadDemo = async () => {
-    setIsLoadingDataset(true);
-    setQueryError(null);
-
-    try {
-      if (!sqliteManager.isReady()) {
-        await sqliteManager.init();
-        setDbReady(true);
-      }
-
-      sqliteManager.reset();
-
-      const demoTables = generateDemoDataset();
-      const analyzedSchemas = analyzeDataset(demoTables);
-      const detectedRels = detectRelationships(analyzedSchemas, demoTables);
-
-      // Load into SQLite WASM
-      await sqliteManager.loadTables(demoTables, analyzedSchemas);
-
-      // AI Dataset Understanding
-      const aiDesc = await generateDatasetSummary(analyzedSchemas, detectedRels);
-
-      const totalRows = demoTables.reduce((sum, t) => sum + t.rows.length, 0);
-
-      const newDataset: DatasetMetadata = {
-        id: 'demo-ecommerce',
-        name: 'E-Commerce Store Demo Dataset',
-        source: 'demo',
-        createdAt: new Date(),
-        tables: analyzedSchemas,
-        relationships: detectedRels,
-        totalRows,
-        totalTables: analyzedSchemas.length,
-        aiDescription: aiDesc,
-        currency: 'INR',
-        currencySymbol: '₹',
-      };
-
-      setRawTables(demoTables);
-      setDataset(newDataset);
-
-      // Clear previous query state
-      setCurrentResult(null);
-      setCurrentPlan(null);
-      setCurrentSQL('');
-      setCurrentInsight(null);
-      setCurrentExplanation(null);
-      setSecurityReport(null);
-      setPipelineStage('idle');
-    } catch (err: any) {
-      console.error('Failed to load demo dataset:', err);
-      setQueryError(`Failed to load demo dataset: ${err.message}`);
-    } finally {
-      setIsLoadingDataset(false);
-    }
-  };
-
-  // Upload Custom Dataset (Detect currency if explicit, otherwise neutral)
-  const handleDatasetReady = async (
-    tables: RawParsedTable[],
-    schemas: TableSchema[],
-    relationships: RelationshipCandidate[],
-    datasetName: string
-  ) => {
-    setIsLoadingDataset(true);
-    setQueryError(null);
-
-    try {
-      if (!sqliteManager.isReady()) {
-        await sqliteManager.init();
-        setDbReady(true);
-      }
-
-      sqliteManager.reset();
-      await sqliteManager.loadTables(tables, schemas);
-
-      const aiDesc = await generateDatasetSummary(schemas, relationships);
-      const totalRows = tables.reduce((sum, t) => sum + t.rows.length, 0);
-      const { currency, currencySymbol } = detectDatasetCurrency(tables);
-
-      const newDataset: DatasetMetadata = {
-        id: `upload-${Date.now()}`,
-        name: datasetName,
-        source: 'upload',
-        createdAt: new Date(),
-        tables: schemas,
-        relationships,
-        totalRows,
-        totalTables: schemas.length,
-        aiDescription: aiDesc,
-        currency,
-        currencySymbol,
-      };
-
-      setRawTables(tables);
-      setDataset(newDataset);
-
-      // Clear previous query state
-      setCurrentResult(null);
-      setCurrentPlan(null);
-      setCurrentSQL('');
-      setCurrentInsight(null);
-      setCurrentExplanation(null);
-      setSecurityReport(null);
-      setPipelineStage('idle');
-    } catch (err: any) {
-      console.error('Failed to build custom dataset:', err);
-      throw err;
-    } finally {
-      setIsLoadingDataset(false);
-    }
-  };
-
-  // Toggle Relationship confirmation in schema viewer
-  const handleToggleRelationship = (relId: string) => {
-    if (!dataset) return;
-    const updatedRels = dataset.relationships.map((r) =>
-      r.id === relId ? { ...r, confirmed: !r.confirmed } : r
-    );
-    setDataset({
-      ...dataset,
-      relationships: updatedRels,
-    });
-  };
-
-  // Execute Natural Language Query
-  const handleAsk = async (question: string) => {
-    if (!dataset || isQuerying) return;
-
-    const queryStartTime = performance.now();
-    const historyId = `hist-${Date.now()}`;
-
-    console.log(`[QUERY_START] id=${historyId} timestamp=${new Date().toISOString()} question="${question}"`);
-    
-    // 1. Reset ALL previous query results, plans, SQL, explanations, and insights immediately
+  const clearAnalysis = () => {
+    setCurrentQuestion('');
     setCurrentPlan(null);
     setCurrentSQL('');
     setCurrentResult(null);
     setCurrentInsight(null);
-    setCurrentExplanation(null);
     setSecurityReport(null);
     setQueryError(null);
+    setPipelineStage('idle');
+  };
+
+  const loadDataset = async (prepare: () => Promise<{ tables: RawParsedTable[]; metadata: DatasetMetadata }>) => {
+    if (operationInProgress.current) throw new Error('Wait for the current operation to finish.');
+    operationInProgress.current = true;
+    setIsLoadingDataset(true);
+    try {
+      const { tables, metadata } = await prepare();
+      await replaceDataset(tables, metadata.tables);
+      clearAnalysis();
+      setHistory([]);
+      setStorageMessage('');
+      setDataset(metadata);
+    } finally {
+      operationInProgress.current = false;
+      setIsLoadingDataset(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const saved = await readSavedDataset();
+        if (cancelled || !saved) return;
+        setSavedDataset({ id: saved.metadata.id, name: saved.metadata.name });
+        if (operationInProgress.current) return;
+        operationInProgress.current = true;
+        setIsLoadingDataset(true);
+        try {
+          const { schemas, relationships, currency, currencySymbol, currencyCodes } = await inspectInWorker(saved.tables);
+          const previousRelationships = new Map(saved.metadata.relationships.map(relationship => [relationship.id, relationship.confirmed]));
+          const metadata = {
+            ...saved.metadata,
+            tables: schemas,
+            relationships: relationships.map(relationship => ({
+              ...relationship,
+              confirmed: previousRelationships.get(relationship.id) ?? relationship.confirmed,
+            })),
+            currency: saved.metadata.source === 'demo' ? 'INR' : currency,
+            currencySymbol: saved.metadata.source === 'demo' ? saved.metadata.currencySymbol : currencySymbol,
+            currencyCodes,
+          };
+          await replaceDataset(saved.tables, schemas);
+          if (!cancelled) setDataset(metadata);
+        } finally {
+          operationInProgress.current = false;
+          if (!cancelled) setIsLoadingDataset(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setStorageMessage(error instanceof Error ? error.message : 'Could not restore the saved dataset.');
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const updateSavedCopy = async (forget: boolean) => {
+    if (!dataset || operationInProgress.current || isSavingDataset) return;
+    const tables = getActiveTables();
+    if (!tables) return;
+    setIsSavingDataset(true);
+    setStorageMessage('');
+    try {
+      if (forget) {
+        await forgetSavedDataset();
+        setSavedDataset(null);
+        setStorageMessage('Saved copy removed. The current dataset stays open in this tab.');
+      } else {
+        await saveDatasetLocally({ metadata: dataset, tables });
+        setSavedDataset({ id: dataset.id, name: dataset.name });
+        setStorageMessage('Saved on this device.');
+      }
+    } catch (error) {
+      setStorageMessage(error instanceof Error ? error.message : 'The saved copy could not be updated.');
+    } finally {
+      setIsSavingDataset(false);
+    }
+  };
+
+  const metadataFor = (
+    name: string,
+    tables: TableSchema[],
+    relationships: RelationshipCandidate[],
+    source: DatasetMetadata['source'],
+    currency?: string,
+    currencySymbol?: string,
+    currencyCodes?: string[],
+  ): DatasetMetadata => ({
+    id: newId(),
+    name,
+    source,
+    createdAt: new Date(),
+    tables,
+    relationships,
+    totalRows: tables.reduce((sum, table) => sum + table.rowCount, 0),
+    totalTables: tables.length,
+    aiDescription: describeDataset(tables),
+    currency,
+    currencySymbol,
+    currencyCodes,
+  });
+
+  const handleLoadDemo = async () => {
+    try {
+      await loadDataset(async () => {
+        const tables = generateDemoDataset();
+        const { schemas, relationships } = await inspectInWorker(tables);
+        return {
+          tables,
+          metadata: metadataFor('E-Commerce Store Demo Dataset', schemas, relationships, 'demo', 'INR', '₹'),
+        };
+      });
+    } catch (error) {
+      setQueryError(error instanceof Error ? error.message : 'Could not load the demo dataset.');
+      setPipelineStage('error');
+    }
+  };
+
+  const handleDatasetReady = (
+    tables: RawParsedTable[],
+    schemas: TableSchema[],
+    relationships: RelationshipCandidate[],
+    name: string,
+    currency?: string,
+    currencySymbol?: string,
+    currencyCodes?: string[],
+  ) => loadDataset(async () => ({
+    tables,
+    metadata: metadataFor(name, schemas, relationships, 'upload', currency, currencySymbol, currencyCodes),
+  }));
+
+  const handleToggleRelationship = (relId: string) => {
+    if (operationInProgress.current) return;
+    setDataset(current => current && ({
+      ...current,
+      id: newId(),
+      relationships: current.relationships.map(rel => rel.id === relId ? { ...rel, confirmed: !rel.confirmed } : rel),
+    }));
+    setHistory([]);
+    clearAnalysis();
+  };
+
+  const handleAsk = async (question: string) => {
+    if (!dataset || operationInProgress.current) return;
+    operationInProgress.current = true;
+    clearAnalysis();
     setCurrentQuestion(question);
     setIsQuerying(true);
     setPipelineStage('understanding');
 
+    const id = newId();
+    let sql = '';
+    let status: HistoryItem['status'] = 'ERROR';
+    let result: QueryResult | undefined;
+    let stage: PipelineStage = 'error';
     try {
-      // Step 0: Semantic Requirement Extraction & Schema Grounding
-      console.log(`[SEMANTIC_VALIDATION_START] id=${historyId}`);
-      const reqs = extractSemanticRequirements(question, dataset.tables);
-      const grounding = groundSemanticRequirements(reqs, dataset.tables);
-
-      if (grounding.status === 'AMBIGUOUS') {
-        const msg = grounding.diagnosticMessage || 'This question is ambiguous. Please specify how you would like it measured (e.g. revenue, profit, units sold, or margin).';
-        console.warn(`[SEMANTIC_VALIDATION_END] AMBIGUOUS: ${msg}`);
-        setPipelineStage('ambiguous_blocked');
-        setQueryError(msg);
-        const item: HistoryItem = { id: historyId, question, sql: 'N/A', timestamp: new Date(), status: 'ERROR' };
-        setHistory((prev) => [item, ...prev].slice(0, 50));
-        return;
-      }
-
-      if (grounding.status === 'UNRESOLVED_FIELD') {
-        const msg = grounding.diagnosticMessage || `Requested field "${grounding.missingField}" is not present in the active dataset.`;
-        console.warn(`[SEMANTIC_VALIDATION_END] UNRESOLVED_FIELD: ${msg}`);
-        setPipelineStage('error');
-        setQueryError(msg);
-        const item: HistoryItem = { id: historyId, question, sql: 'N/A', timestamp: new Date(), status: 'ERROR' };
-        setHistory((prev) => [item, ...prev].slice(0, 50));
-        return;
-      }
-
-      if (grounding.status === 'INVALID_PERIOD') {
-        const msg = grounding.diagnosticMessage || 'Requested time period is out of range for this dataset.';
-        console.warn(`[SEMANTIC_VALIDATION_END] INVALID_PERIOD: ${msg}`);
-        setPipelineStage('error');
-        setQueryError(msg);
-        const item: HistoryItem = { id: historyId, question, sql: 'N/A', timestamp: new Date(), status: 'ERROR' };
-        setHistory((prev) => [item, ...prev].slice(0, 50));
-        return;
-      }
-      console.log(`[SEMANTIC_VALIDATION_END] status=VALID`);
-
-      // Step 1: AI Provider (Groq / OpenRouter) or Fallback Query Planning
-      console.log(`[QUERY_PLAN_START] id=${historyId}`);
-      let plan: QueryPlan;
-      let _usedEngine: AIEngineMode = 'fallback';
-      const activeProvider = providerManager.getActiveProvider();
-
-      if (activeProvider.hasApiKey()) {
-        console.log(`[PROVIDER_START] provider=${activeProvider.providerType}`);
-        const providerStart = performance.now();
-        try {
-          plan = await createQueryPlanWithAI(
-            question,
-            dataset.tables,
-            dataset.relationships,
-            activeProvider
-          );
-          _usedEngine = activeProvider.providerType;
-          setAiMode(activeProvider.providerType);
-          console.log(`[PROVIDER_END] status=SUCCESS duration=${(performance.now() - providerStart).toFixed(1)}ms`);
-        } catch (llmErr: any) {
-          console.warn(`[PROVIDER_END] status=FALLBACK error="${llmErr.message}"`);
-          plan = createFallbackQueryPlan(question, dataset.tables, dataset.relationships);
-          _usedEngine = 'fallback';
-          setAiMode('fallback');
+      let plan = createDirectQueryPlan(question, dataset.tables, dataset.relationships);
+      if (!plan) {
+        const requirements = extractSemanticRequirements(question, dataset.tables);
+        const grounding = groundSemanticRequirements(requirements, dataset.tables);
+        if (grounding.status !== 'READY') {
+          stage = grounding.status === 'AMBIGUOUS' ? 'ambiguous_blocked' : 'semantic_blocked';
+          throw new Error(grounding.diagnosticMessage || 'Specify the measure and columns you want to analyze.');
         }
-      } else {
-        plan = createFallbackQueryPlan(question, dataset.tables, dataset.relationships);
-        _usedEngine = 'fallback';
-        setAiMode('fallback');
-      }
-      console.log(`[QUERY_PLAN_END] planIntent=${plan.intent} engine=${_usedEngine}`);
+        setPipelineStage('planning');
+        const provider = providerManager.getActiveProvider();
+        plan = provider.hasApiKey()
+          ? await createQueryPlanWithAI(question, dataset.tables, dataset.relationships, provider)
+          : createFallbackQueryPlan(question, dataset.tables, dataset.relationships);
 
-      // Step 1.5: Pre-compilation Semantic Fidelity Gate
-      const semanticFidelity = validateSemanticFidelity(reqs, plan, dataset.tables);
-      if (!semanticFidelity.isFidelityGuaranteed) {
-        const msg = semanticFidelity.userMessage || 'Semantic fidelity failure: query plan does not represent all user requirements.';
-        console.warn(`[FIDELITY_GATE_FAIL] semantic fidelity rejected: ${msg}`);
-        setPipelineStage('semantic_blocked');
-        setQueryError(msg);
-        const item: HistoryItem = { id: historyId, question, sql: 'N/A', timestamp: new Date(), status: 'BLOCKED' };
-        setHistory((prev) => [item, ...prev].slice(0, 50));
-        return;
+        if (plan.generatedBy === 'fallback' && requirements.metrics.length === 0 && !requirements.time?.isComparison) {
+          stage = 'ambiguous_blocked';
+          throw new Error('Specify a measure, such as "Total revenue by region", or ask for a table row count.');
+        }
+        validateRequestedMeasures(question, requirements, plan, dataset.tables);
+        const fidelity = validateSemanticFidelity(requirements, plan, dataset.tables);
+        if (!fidelity.canExecute) {
+          stage = 'semantic_blocked';
+          throw new Error(fidelity.userMessage || 'The query plan could not preserve the question requirements.');
+        }
       }
 
+      setAiMode(plan.generatedBy === 'groq' || plan.generatedBy === 'openrouter' ? plan.generatedBy : 'fallback');
+      validateExecutionPlan(plan, dataset.tables, dataset.relationships);
+      validateCurrencyScope(plan, dataset.currencyCodes);
       setCurrentPlan(plan);
       setPipelineStage('generating_sql');
+      sql = generateSQLFromPlan(plan);
+      setCurrentSQL(sql);
 
-      // Step 2: Application Generates SQL from QueryPlan
-      console.log(`[SQL_GENERATION_START] id=${historyId}`);
-      const generatedSQL = generateSQLFromPlan(plan);
-      setCurrentSQL(generatedSQL);
-      console.log(`[SQL_GENERATION_END] sql="${generatedSQL.replace(/\n/g, ' ')}"`);
-
-      // Step 2.5: Post-compilation SQL Fidelity Gate
-      const sqlFidelity = validateSQLFidelity(plan, generatedSQL);
-      if (!sqlFidelity.isFidelityGuaranteed) {
-        const msg = sqlFidelity.reason || 'SQL fidelity failure: generated SQL diverged from validated query plan.';
-        console.warn(`[FIDELITY_GATE_FAIL] SQL fidelity rejected: ${msg}`);
-        setPipelineStage('sql_fidelity_blocked');
-        setQueryError(msg);
-        const item: HistoryItem = { id: historyId, question, sql: generatedSQL || 'N/A', timestamp: new Date(), status: 'BLOCKED' };
-        setHistory((prev) => [item, ...prev].slice(0, 50));
-        return;
+      const fidelity = validateSQLFidelity(plan, sql);
+      if (!fidelity.isFidelityGuaranteed) {
+        stage = 'sql_fidelity_blocked';
+        throw new Error(fidelity.reason || 'Generated SQL did not match the query plan.');
+      }
+      setPipelineStage('validating_security');
+      const report = validateSQL(sql);
+      setSecurityReport(report);
+      if (!report.isSafe) {
+        stage = 'security_blocked';
+        status = 'BLOCKED';
+        throw new Error(report.blockedReason || 'Only read-only analytical queries can be run.');
       }
 
-      // Step 3: AST / Lexical Security Diagnostics (Non-blocking by default in development mode)
-      const secReport = validateSQL(generatedSQL);
-      setSecurityReport(secReport);
-
-      if (ENABLE_SQL_SECURITY && !secReport.isSafe) {
-        setPipelineStage('security_blocked');
-        const blockedItem: HistoryItem = {
-          id: historyId,
-          question,
-          sql: generatedSQL,
-          timestamp: new Date(),
-          status: 'BLOCKED',
-        };
-        setHistory((prev) => [blockedItem, ...prev].slice(0, 50));
-        setQueryError(secReport.blockedReason || 'Query blocked by security filter');
-        return;
-      }
-
-      // Step 4: Execute in SQLite WASM
-      console.log(`[SQL_EXECUTION_START] id=${historyId}`);
       setPipelineStage('executing_sqlite');
-      const safeSqlToRun = generatedSQL;
-      const result = sqliteManager.executeQuery(safeSqlToRun);
+      result = await queryDataset(sql);
       setCurrentResult(result);
-      console.log(`[SQL_EXECUTION_END] rowCount=${result.rowCount} execTime=${result.executionTimeMs}ms`);
-
-      // Step 4.5: Immediate Deterministic Insights (Zero Latency & 100% Reliable from verified SQLite rows)
-      const immediateInsight = computeDeterministicInsights(
-        question,
-        plan,
-        result,
-        dataset.currency,
-        dataset.currencySymbol
-      );
-      setCurrentInsight(immediateInsight);
-
-      const explanation = explainQueryPlan(question, plan);
-      setCurrentExplanation(explanation);
-
-      // Step 5: Optional AI Enhancement for Insights (Non-blocking & Safe)
-      console.log(`[INSIGHTS_START] id=${historyId}`);
-      setPipelineStage('generating_insights');
-      if (activeProvider.hasApiKey() && _usedEngine !== 'fallback') {
-        try {
-          const aiInsight = await Promise.race([
-            generateBusinessInsights(
-              question,
-              plan,
-              result,
-              dataset.currency,
-              dataset.currencySymbol
-            ),
-            new Promise<BusinessInsight>((_, reject) =>
-              setTimeout(() => reject(new Error('Insight enhancement timed out')), 6000)
-            ),
-          ]);
-          if (aiInsight) {
-            setCurrentInsight(aiInsight);
-          }
-        } catch (insightErr: any) {
-          console.warn('AI insight enhancement skipped, using deterministic findings:', insightErr.message);
-        }
-      }
-      console.log(`[INSIGHTS_END] id=${historyId}`);
-
+      setCurrentInsight(computeDeterministicInsights(question, plan, result, dataset.currency, dataset.currencySymbol));
       setPipelineStage('complete');
-
-      // Save to lightweight history (bounded to 50 items)
-      const successItem: HistoryItem = {
-        id: historyId,
-        question,
-        sql: safeSqlToRun,
-        timestamp: new Date(),
-        executionTimeMs: result.executionTimeMs,
-        status: 'SUCCESS',
-        rowCount: result.rowCount,
-      };
-      setHistory((prev) => [successItem, ...prev].slice(0, 50));
-    } catch (err: any) {
-      console.error(`[QUERY_ERROR] id=${historyId}:`, err);
-      setPipelineStage('error');
-      setQueryError(err.message || 'An unexpected error occurred during query execution.');
-
-      const errorItem: HistoryItem = {
-        id: historyId,
-        question,
-        sql: currentSQL || 'N/A',
-        timestamp: new Date(),
-        status: 'ERROR',
-      };
-      setHistory((prev) => [errorItem, ...prev].slice(0, 50));
+      status = 'SUCCESS';
+    } catch (error) {
+      setPipelineStage(stage);
+      setQueryError(error instanceof Error ? error.message : 'Could not answer this question.');
     } finally {
+      const item: HistoryItem = {
+        id,
+        question,
+        sql,
+        timestamp: new Date(),
+        status,
+        rowCount: result?.rowCount,
+        executionTimeMs: result?.executionTimeMs,
+      };
+      setHistory(previous => [item, ...previous].slice(0, 50));
+      operationInProgress.current = false;
       setIsQuerying(false);
-      console.log(`[QUERY_COMPLETE] id=${historyId} totalDuration=${(performance.now() - queryStartTime).toFixed(1)}ms`);
     }
   };
 
@@ -444,79 +329,8 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Execute Custom Edited SQL (from SQL Sandbox)
-  const handleExecuteCustomSQL = async (customSQL: string) => {
-    if (!dataset || isQuerying) return;
-
-    setIsQuerying(true);
-    setQueryError(null);
-    setPipelineStage('validating_security');
-
-    try {
-      const secReport = validateSQL(customSQL);
-      setSecurityReport(secReport);
-
-      if (ENABLE_SQL_SECURITY && !secReport.isSafe) {
-        setPipelineStage('blocked');
-        setQueryError(`🚨 Security Blocked (${secReport.riskLevel}): ${secReport.blockedReason}`);
-        return;
-      }
-
-      setPipelineStage('executing_sqlite');
-      const safeSql = customSQL;
-      const result = sqliteManager.executeQuery(safeSql);
-      setCurrentResult(result);
-      setCurrentSQL(safeSql);
-
-      // Generate updated insight
-      setPipelineStage('generating_insights');
-      const syntheticPlan: QueryPlan = {
-        intent: 'detail',
-        entity: 'custom_sql_query',
-        tables: dataset.tables.map((t) => t.name),
-        dimensions: [],
-        metrics: [],
-        filters: [],
-        groupBy: [],
-        sort: [],
-        explanation: 'Custom SQL query executed in sandbox.',
-        generatedBy: 'openrouter',
-      };
-
-      const explanation = explainQueryPlan(currentQuestion || 'Custom SQL Execution', syntheticPlan);
-      setCurrentExplanation(explanation);
-
-      const insight = await generateBusinessInsights(
-        currentQuestion || 'Custom Query',
-        syntheticPlan,
-        result,
-        dataset.currency,
-        dataset.currencySymbol
-      );
-      setCurrentInsight(insight);
-
-      setPipelineStage('complete');
-    } catch (err: any) {
-      console.error('Custom SQL execution error:', err);
-      setPipelineStage('error');
-      setQueryError(err.message);
-    } finally {
-      setIsQuerying(false);
-    }
-  };
-
-  // Replay historical query
-  const handleReplayHistory = (item: HistoryItem) => {
-    if (item.sql && item.status === 'SUCCESS') {
-      handleExecuteCustomSQL(item.sql);
-    } else {
-      handleAsk(item.question);
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col selection:bg-indigo-500/30">
-      {/* Top Navigation */}
+    <div className="app-shell">
       <AnalystHeader
         dataset={dataset}
         onOpenUpload={() => setIsUploadOpen(true)}
@@ -525,80 +339,51 @@ export function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      {/* Main Content Body */}
-      <main className="flex-1 w-full mx-auto relative flex flex-col">
+      <main className={dataset ? 'workspace' : 'welcome-main'}>
         {!dataset ? (
           <UploadScreen
+            error={queryError ?? (storageMessage || null)}
             onLoadDemo={handleLoadDemo}
             onOpenUpload={() => setIsUploadOpen(true)}
             isLoadingDataset={isLoadingDataset}
           />
         ) : (
-          <div className="flex-1 pb-32">
-            
-            {/* Conversational Error States */}
-            {['error', 'ambiguous_blocked', 'semantic_blocked', 'sql_fidelity_blocked', 'security_blocked', 'blocked'].includes(pipelineStage) && queryError && (
-              <div className="w-full max-w-4xl mx-auto py-8 px-4">
-                <div className="flex items-start space-x-4 mb-6">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-border)] text-[var(--text-secondary)]">
-                    <span className="text-xs font-medium">U</span>
-                  </div>
-                  <div className="flex-1 pt-1">
-                    <h2 className="text-lg font-medium text-[var(--text-primary)]">
-                      {currentQuestion}
-                    </h2>
-                  </div>
+          <>
+            <FloatingQueryBar onAsk={handleAsk} isProcessing={isQuerying} disabled={isLoadingDataset} dataset={dataset} />
+            <section className="workspace-result" aria-label="Analysis">
+              {currentResult && currentInsight && !queryError ? (
+                <Suspense fallback={<p role="status" className="workspace-notice">Loading results…</p>}>
+                  <AnalystResponse
+                    question={currentQuestion}
+                    result={currentResult}
+                    plan={currentPlan || undefined}
+                    insight={currentInsight}
+                    sql={currentSQL}
+                    currency={dataset.currency}
+                    currencySymbol={dataset.currencySymbol}
+                  />
+                </Suspense>
+              ) : queryError ? (
+                <div className="analysis-ledger" role="alert">
+                  <p className="source-label">Question</p>
+                  <h1 className="analysis-title">{currentQuestion}</h1>
+                  <p className="workspace-notice form-error"><AlertTriangle aria-hidden="true" /> {queryError}</p>
                 </div>
-
-                <div className="flex items-start space-x-4">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--warning-color)] border border-[var(--surface-border)]">
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                  
-                  <div className="flex-1 min-w-0 pt-1 space-y-4">
-                    <div className="prose prose-invert max-w-none">
-                      <p className="text-[15px] leading-relaxed text-[var(--text-primary)]">
-                        {pipelineStage === 'ambiguous_blocked' 
-                          ? "I need a bit more clarification to answer that accurately."
-                          : pipelineStage === 'security_blocked' || pipelineStage === 'blocked'
-                          ? "For security reasons, I can only run read-only analytical queries."
-                          : "I couldn't answer that reliably based on the current dataset."}
-                      </p>
-                      <p className="text-[14px] leading-relaxed text-[var(--text-secondary)] mt-2">
-                        {queryError}
-                      </p>
-                    </div>
-                  </div>
+              ) : isQuerying ? (
+                <div className="analysis-ledger" aria-busy="true">
+                  <p className="source-label">Question</p>
+                  <h1 className="analysis-title">{currentQuestion}</h1>
+                  <p role="status" className="workspace-notice">Running query…</p>
                 </div>
-              </div>
-            )}
-
-            {/* Current Analysis View */}
-            {currentResult && currentInsight && !['blocked', 'security_blocked', 'semantic_blocked', 'sql_fidelity_blocked', 'ambiguous_blocked', 'error'].includes(pipelineStage) && (
-              <div className="px-4">
-                <AnalystResponse
-                  question={currentQuestion}
-                  result={currentResult}
-                  plan={currentPlan || undefined}
-                  insight={currentInsight}
-                  sql={currentSQL}
-                  currency={dataset?.currency}
-                  currencySymbol={dataset?.currencySymbol}
-                  timestamp={new Date()}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Floating Query Composer */}
-        {dataset && (
-          <FloatingQueryBar
-            onAsk={handleAsk}
-            isProcessing={isQuerying}
-            disabled={!dataset}
-            dataset={dataset}
-          />
+              ) : (
+                <div className="workspace-ready">
+                  <Table2 aria-hidden="true" />
+                  <h1>Dataset ready</h1>
+                  <p>Ask a question to see the result, chart, and SQL here.</p>
+                </div>
+              )}
+            </section>
+          </>
         )}
       </main>
 
@@ -614,7 +399,6 @@ export function App() {
         plan={currentPlan}
         sql={currentSQL}
         securityReport={securityReport}
-        result={currentResult}
         queryError={queryError}
       />
 
@@ -631,6 +415,12 @@ export function App() {
         tables={dataset?.tables || []}
         relationships={dataset?.relationships || []}
         onToggleRelationship={handleToggleRelationship}
+        isCurrentSaved={Boolean(savedDataset && savedDataset.id === dataset?.id)}
+        savedName={savedDataset?.name}
+        onSave={() => void updateSavedCopy(false)}
+        onForget={() => void updateSavedCopy(true)}
+        isSaving={isSavingDataset || isLoadingDataset}
+        storageMessage={storageMessage}
       />
 
       <SecurityDemoModal
@@ -642,7 +432,7 @@ export function App() {
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
         history={history}
-        onReplay={handleReplayHistory}
+        onReplay={item => { setIsHistoryOpen(false); void handleAsk(item.question); }}
         onClear={() => setHistory([])}
         onDelete={(id) => setHistory((prev) => prev.filter((h) => h.id !== id))}
       />
@@ -650,6 +440,8 @@ export function App() {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        onOpenDiagnostics={() => { setIsSettingsOpen(false); setIsDevPanelOpen(true); }}
+        onOpenSecurityDemo={() => { setIsSettingsOpen(false); setIsSecurityDemoOpen(true); }}
         onSettingsSaved={() =>
           setAiMode(providerManager.hasActiveApiKey() ? providerManager.getActiveProviderType() : 'fallback')
         }

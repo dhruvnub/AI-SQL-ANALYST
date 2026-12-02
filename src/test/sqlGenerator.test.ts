@@ -54,3 +54,16 @@ describe('SQLGenerator', () => {
     expect(sql).toContain('GROUP BY "products"."product_id", "products"."product_name"');
   });
 });
+
+it('preserves the range when comparing a date component', () => {
+  const sql = generateSQLFromPlan({
+    intent: 'aggregation',
+    tables: ['orders'],
+    dimensions: [],
+    metrics: [{ field: '*', aggregation: 'COUNT', alias: 'row_count' }],
+    filters: [{ field: 'order_date', operator: 'BETWEEN', dateExtraction: 'YEAR', value: [2024, 2025] }],
+    groupBy: [],
+    sort: [],
+  });
+  expect(sql).toContain(`strftime('%Y', "order_date") BETWEEN '2024' AND '2025'`);
+});

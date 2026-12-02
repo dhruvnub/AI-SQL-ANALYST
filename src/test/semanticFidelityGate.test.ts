@@ -1,9 +1,10 @@
+import { loadFixture } from './loadFixture';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { TableSchema } from '../data/dataTypes';
 import { extractSemanticRequirements } from '../ai/semanticExtractor';
 import { groundSemanticRequirements } from '../ai/schemaGrounding';
 import { validateSemanticFidelity } from '../ai/semanticFidelityValidator';
-import { createFallbackQueryPlan, validateQueryPlan } from '../ai/queryPlanner';
+import { createFallbackQueryPlan } from '../ai/queryPlanner';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
 import { validateSQLFidelity } from '../security/sqlFidelityValidator';
 import { validateSQL } from '../security/sqlValidator';
@@ -208,34 +209,12 @@ describe('Semantic Fidelity Gate & Production Architecture Test Suite', () => {
 
   beforeAll(async () => {
     await sqliteManager.initialize();
-    sqliteManager.executeQuery('DROP TABLE IF EXISTS "sales_records";');
-    sqliteManager.executeQuery(`
-      CREATE TABLE "sales_records" (
-        "Region" TEXT,
-        "Country" TEXT,
-        "Item Type" TEXT,
-        "Sales Channel" TEXT,
-        "Order Priority" TEXT,
-        "Order Date" TEXT,
-        "Order ID" INTEGER PRIMARY KEY,
-        "Ship Date" TEXT,
-        "Units Sold" INTEGER,
-        "Unit Price" REAL,
-        "Unit Cost" REAL,
-        "Total Revenue" REAL,
-        "Total Cost" REAL,
-        "Total Profit" REAL
-      );
-    `);
-
-    // Insert sample rows
-    sqliteManager.executeQuery(`
-      INSERT INTO "sales_records" VALUES
-        ('Europe', 'France', 'Cosmetics', 'Online', 'H', '2015-04-10', 1001, '2015-05-12', 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0),
-        ('Europe', 'Germany', 'Clothes', 'Online', 'M', '2015-06-15', 1002, '2015-07-20', 2000, 100.0, 40.0, 200000.0, 80000.0, 120000.0),
-        ('Asia', 'Japan', 'Cosmetics', 'Online', 'L', '2015-08-01', 1003, '2015-09-01', 5000, 400.0, 250.0, 2000000.0, 1250000.0, 750000.0),
-        ('Europe', 'France', 'Beverages', 'Offline', 'C', '2015-09-10', 1004, '2015-10-10', 3000, 50.0, 30.0, 150000.0, 90000.0, 60000.0);
-    `);
+    await loadFixture(salesSchema, ["Region", "Country", "Item Type", "Sales Channel", "Order Priority", "Order Date", "Order ID", "Ship Date", "Units Sold", "Unit Price", "Unit Cost", "Total Revenue", "Total Cost", "Total Profit"], [
+      ["Europe", "France", "Cosmetics", "Online", "H", "2015-04-10", 1001, "2015-05-12", 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0],
+      ["Europe", "Germany", "Clothes", "Online", "M", "2015-06-15", 1002, "2015-07-20", 2000, 100.0, 40.0, 200000.0, 80000.0, 120000.0],
+      ["Asia", "Japan", "Cosmetics", "Online", "L", "2015-08-01", 1003, "2015-09-01", 5000, 400.0, 250.0, 2000000.0, 1250000.0, 750000.0],
+      ["Europe", "France", "Beverages", "Offline", "C", "2015-09-10", 1004, "2015-10-10", 3000, 50.0, 30.0, 150000.0, 90000.0, 60000.0],
+    ]);
   });
 
   // -------------------------------------------------------------

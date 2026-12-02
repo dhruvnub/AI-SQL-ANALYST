@@ -64,7 +64,7 @@ export function detectRelationships(
           if (
             (colAName === `${singularB}_id` || colAName === `${singularB}id` || colAName === colBName) &&
             colB.isPrimaryKeyCandidate &&
-            !colA.isPrimaryKeyCandidate
+            (!colA.isPrimaryKeyCandidate || colAName === singularB + '_id')
           ) {
             isMatch = true;
             childTable = tblA;
@@ -78,7 +78,7 @@ export function detectRelationships(
           else if (
             (colBName === `${singularA}_id` || colBName === `${singularA}id` || colBName === colAName) &&
             colA.isPrimaryKeyCandidate &&
-            !colB.isPrimaryKeyCandidate
+            (!colB.isPrimaryKeyCandidate || colBName === singularA + '_id')
           ) {
             isMatch = true;
             childTable = tblB;
@@ -161,7 +161,7 @@ export function detectRelationships(
               confidence,
               overlapPercentage,
               reason: matchReason,
-              confirmed: confidence === 'High',
+              confirmed: confidence === 'High' && overlapPercentage === 100 && parentCol.isPrimaryKeyCandidate,
             });
 
             seenPairs.add(pairKey);

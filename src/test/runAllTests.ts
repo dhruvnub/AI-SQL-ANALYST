@@ -1,8 +1,8 @@
+import { loadFixture } from './loadFixture';
 import { sqliteManager } from '../data/sqliteManager';
 import { TableSchema } from '../data/dataTypes';
 import { createFallbackQueryPlan, validateQueryPlan, extractExplicitLimit } from '../ai/queryPlanner';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
-import { validateSQL } from '../security/sqlValidator';
 import { resolveMetricColumn, resolveDateColumn } from '../ai/expressions/metricRegistry';
 
 async function runTestSuite() {
@@ -38,38 +38,18 @@ async function runTestSuite() {
 
   const tables = [salesSchema];
 
-  sqliteManager.executeQuery('DROP TABLE IF EXISTS "sales_records";');
-  sqliteManager.executeQuery(`
-    CREATE TABLE "sales_records" (
-      "region" TEXT,
-      "country" TEXT,
-      "item_type" TEXT,
-      "sales_channel" TEXT,
-      "order_priority" TEXT,
-      "order_date" TEXT,
-      "order_id" INTEGER PRIMARY KEY,
-      "units_sold" INTEGER,
-      "unit_price" REAL,
-      "unit_cost" REAL,
-      "total_revenue" REAL,
-      "total_cost" REAL,
-      "total_profit" REAL
-    );
-  `);
-
-  sqliteManager.executeQuery(`
-    INSERT INTO "sales_records" VALUES
-    ('Europe', 'Russia', 'Cosmetics', 'Offline', 'H', '2014-03-15', 101, 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0),
-    ('Europe', 'France', 'Cosmetics', 'Online', 'M', '2014-06-20', 102, 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0),
-    ('Europe', 'Germany', 'Clothes', 'Online', 'H', '2015-02-10', 103, 1500, 100.0, 40.0, 150000.0, 60000.0, 90000.0),
-    ('Europe', 'UK', 'Clothes', 'Online', 'L', '2015-07-25', 104, 2500, 100.0, 40.0, 250000.0, 100000.0, 150000.0),
-    ('Asia', 'Japan', 'Baby Food', 'Offline', 'H', '2014-08-12', 105, 3000, 250.0, 150.0, 750000.0, 450000.0, 300000.0),
-    ('Asia', 'China', 'Baby Food', 'Online', 'M', '2015-04-18', 106, 4000, 250.0, 150.0, 1000000.0, 600000.0, 400000.0),
-    ('Asia', 'India', 'Beverages', 'Offline', 'L', '2015-09-05', 107, 5000, 50.0, 30.0, 250000.0, 150000.0, 100000.0),
-    ('Sub-Saharan Africa', 'Kenya', 'Meat', 'Online', 'H', '2014-11-30', 108, 1000, 500.0, 350.0, 500000.0, 350000.0, 150000.0),
-    ('Sub-Saharan Africa', 'Nigeria', 'Meat', 'Offline', 'M', '2015-01-14', 109, 1200, 500.0, 350.0, 600000.0, 420000.0, 180000.0),
-    ('North America', 'Canada', 'Fruits', 'Online', 'L', '2015-08-22', 110, 2000, 10.0, 5.0, 20000.0, 10000.0, 10000.0);
-  `);
+  await loadFixture(salesSchema, ["region", "country", "item_type", "sales_channel", "order_priority", "order_date", "order_id", "units_sold", "unit_price", "unit_cost", "total_revenue", "total_cost", "total_profit"], [
+      ["Europe", "Russia", "Cosmetics", "Offline", "H", "2014-03-15", 101, 1000, 400.0, 250.0, 400000.0, 250000.0, 150000.0],
+      ["Europe", "France", "Cosmetics", "Online", "M", "2014-06-20", 102, 2000, 400.0, 250.0, 800000.0, 500000.0, 300000.0],
+      ["Europe", "Germany", "Clothes", "Online", "H", "2015-02-10", 103, 1500, 100.0, 40.0, 150000.0, 60000.0, 90000.0],
+      ["Europe", "UK", "Clothes", "Online", "L", "2015-07-25", 104, 2500, 100.0, 40.0, 250000.0, 100000.0, 150000.0],
+      ["Asia", "Japan", "Baby Food", "Offline", "H", "2014-08-12", 105, 3000, 250.0, 150.0, 750000.0, 450000.0, 300000.0],
+      ["Asia", "China", "Baby Food", "Online", "M", "2015-04-18", 106, 4000, 250.0, 150.0, 1000000.0, 600000.0, 400000.0],
+      ["Asia", "India", "Beverages", "Offline", "L", "2015-09-05", 107, 5000, 50.0, 30.0, 250000.0, 150000.0, 100000.0],
+      ["Sub-Saharan Africa", "Kenya", "Meat", "Online", "H", "2014-11-30", 108, 1000, 500.0, 350.0, 500000.0, 350000.0, 150000.0],
+      ["Sub-Saharan Africa", "Nigeria", "Meat", "Offline", "M", "2015-01-14", 109, 1200, 500.0, 350.0, 600000.0, 420000.0, 180000.0],
+      ["North America", "Canada", "Fruits", "Online", "L", "2015-08-22", 110, 2000, 10.0, 5.0, 20000.0, 10000.0, 10000.0],
+    ]);
 
   let passCount = 0;
   let testCount = 0;

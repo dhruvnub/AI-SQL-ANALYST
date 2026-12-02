@@ -14,9 +14,7 @@ export function generateDemoDataset(): RawParsedTable[] {
 
   const cities = ['Mumbai', 'Delhi', 'Bangalore', 'Hyderabad', 'Pune', 'Chennai', 'Kolkata'];
   const segments = ['Consumer', 'SMB', 'Enterprise'];
-  const categories = ['Electronics', 'Fashion', 'Home & Kitchen', 'Audio', 'Fitness'];
   const paymentMethods = ['UPI', 'Credit Card', 'NetBanking', 'Debit Card', 'COD'];
-  const orderStatuses = ['Delivered', 'Delivered', 'Delivered', 'Delivered', 'Shipped', 'Processing', 'Cancelled'];
 
   const productTemplates: { name: string; category: string; basePrice: number; baseCost: number }[] = [
     // Electronics
@@ -111,7 +109,7 @@ export function generateDemoDataset(): RawParsedTable[] {
     
     // Dates between 2024-01-01 and 2025-06-30
     const signupMonth = Math.floor(random() * 18);
-    const signupDate = new Date(2024, signupMonth, Math.floor(random() * 28) + 1);
+    const signupDate = new Date(Date.UTC(2024, signupMonth, Math.floor(random() * 28) + 1));
     const signupDateStr = signupDate.toISOString().split('T')[0];
 
     customers.push({
@@ -179,7 +177,7 @@ export function generateDemoDataset(): RawParsedTable[] {
       month = Math.floor(random() * 12);
     }
     const day = Math.floor(random() * 28) + 1;
-    const orderDate = new Date(year, month, day);
+    const orderDate = new Date(Date.UTC(year, month, day));
     const orderDateStr = orderDate.toISOString().split('T')[0];
 
     // Order status: ~8% cancelled, ~75% delivered

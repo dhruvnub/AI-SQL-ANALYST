@@ -7,7 +7,6 @@ import {
   Sparkles,
   UploadCloud,
   Layers,
-  CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
 import { AIEngineMode } from '../ai/providers/types';

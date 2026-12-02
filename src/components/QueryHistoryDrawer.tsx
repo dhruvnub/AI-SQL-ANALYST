@@ -1,15 +1,13 @@
+import { ModalFrame } from './ModalFrame';
 import React from 'react';
 import {
   History,
   X,
   Play,
   Trash2,
-  Clock,
-  Database,
   CheckCircle2,
   AlertOctagon,
   XCircle,
-  Copy,
 } from 'lucide-react';
 
 export interface HistoryItem {
@@ -42,16 +40,16 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-[var(--surface-elevated)] border-l border-[var(--surface-border)] p-6 shadow-2xl flex flex-col h-full overflow-hidden">
+    <ModalFrame label="Query history" onClose={onClose} className="fixed inset-0 z-50 flex justify-end bg-[var(--modal-overlay)]">
+      <div className="relative w-full max-w-md bg-[var(--surface-elevated)] border-l border-[var(--surface-border)] p-6 flex flex-col h-full overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-4 shrink-0">
           <div className="flex items-center space-x-2.5">
             <History className="h-5 w-5 text-[var(--accent-color)]" />
-            <h2 className="text-base font-bold text-[var(--text-primary)] tracking-tight">
-              Query History
+            <h2 className="text-base font-semibold text-[var(--text-primary)] ">
+              Query history
             </h2>
-            <span className="rounded-full bg-[var(--surface-card)] px-2 py-0.5 text-xs text-[var(--text-muted)] font-mono">
+            <span className="rounded bg-[var(--surface-card)] px-2 py-0.5 text-xs text-[var(--text-muted)] font-mono">
               {history.length}
             </span>
           </div>
@@ -68,6 +66,7 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
             )}
             <button
               onClick={onClose}
+              aria-label="Close query history"
               className="p-1 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
             >
               <X className="h-5 w-5" />
@@ -81,7 +80,7 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
             <div className="flex flex-col items-center justify-center py-20 text-center text-[var(--text-muted)]">
               <History className="h-10 w-10 mb-2 opacity-30" />
               <p className="text-xs">No queries executed yet.</p>
-              <p className="text-[11px] text-[var(--text-muted)] opacity-70 mt-1">
+              <p className="text-xs text-[var(--text-muted)] opacity-70 mt-1">
                 Your natural-language and SQL queries will appear here.
               </p>
             </div>
@@ -89,7 +88,7 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
             history.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3.5 space-y-2 hover:border-[var(--text-muted)] transition-all group"
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3.5 space-y-2 hover:border-[var(--text-muted)] transition-colors group"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center space-x-1.5">
@@ -114,12 +113,12 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
                 </div>
 
                 {/* SQL snippet */}
-                <div className="rounded bg-[var(--bg-main)] p-2 font-mono text-[11px] text-[var(--text-secondary)] overflow-x-auto truncate border border-[var(--surface-border)]/50">
+                <div className="rounded bg-[var(--bg-main)] p-2 font-mono text-xs text-[var(--text-secondary)] overflow-x-auto truncate border border-[var(--surface-border)]/50">
                   {item.sql}
                 </div>
 
                 {/* Meta details & Replay */}
-                <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] pt-1">
+                <div className="flex items-center justify-between text-xs text-[var(--text-muted)] pt-1">
                   <div className="flex items-center space-x-2">
                     <span>{new Date(item.timestamp).toLocaleTimeString()}</span>
                     {item.executionTimeMs !== undefined && (
@@ -148,6 +147,6 @@ export const QueryHistoryDrawer: React.FC<QueryHistoryDrawerProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 };

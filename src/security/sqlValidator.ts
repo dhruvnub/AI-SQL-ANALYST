@@ -5,7 +5,6 @@ import {
 } from './securityRules';
 import { RiskLevel, SecurityDiagnostics, SecurityReport, SecurityRuleViolation } from './types';
 
-export const ENABLE_SQL_SECURITY = false;
 
 export type TokenType =
   | 'KEYWORD'
@@ -77,60 +76,6 @@ const SAFE_KEYWORDS = new Set([
   'EXISTS',
   'INTERSECT',
   'EXCEPT',
-]);
-
-const SAFE_FUNCTIONS = new Set([
-  'SUM',
-  'AVG',
-  'COUNT',
-  'MIN',
-  'MAX',
-  'TOTAL',
-  'ROUND',
-  'ABS',
-  'CEIL',
-  'FLOOR',
-  'POWER',
-  'SQRT',
-  'LOG',
-  'EXP',
-  'NULLIF',
-  'IFNULL',
-  'COALESCE',
-  'IIF',
-  'STRFTIME',
-  'DATE',
-  'TIME',
-  'DATETIME',
-  'JULIANDAY',
-  'UNIXEPOCH',
-  'LENGTH',
-  'LOWER',
-  'UPPER',
-  'TRIM',
-  'LTRIM',
-  'RTRIM',
-  'SUBSTR',
-  'SUBSTRING',
-  'REPLACE', // Safe scalar string replace when followed by (
-  'INSTR',
-  'PRINTF',
-  'FORMAT',
-  'HEX',
-  'UNHEX',
-  'CHAR',
-  'UNICODE',
-  'QUOTE',
-  'ROW_NUMBER',
-  'RANK',
-  'DENSE_RANK',
-  'NTILE',
-  'LAG',
-  'LEAD',
-  'FIRST_VALUE',
-  'LAST_VALUE',
-  'NTH_VALUE',
-  'TYPEOF',
 ]);
 
 /**
@@ -253,7 +198,7 @@ export function tokenizeSQL(sql: string): { tokens: SQLToken[]; rawWithoutString
     if (/\d/.test(char) || (char === '.' && /\d/.test(nextChar))) {
       const start = i;
       let numVal = '';
-      while (i < len && /[\d.eE+\-]/.test(sql[i])) {
+      while (i < len && /[\d.eE+-]/.test(sql[i])) {
         // Only allow + or - if preceded by e or E
         if ((sql[i] === '+' || sql[i] === '-') && !/[eE]/.test(sql[i - 1])) {
           break;

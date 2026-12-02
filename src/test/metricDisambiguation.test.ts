@@ -7,7 +7,6 @@ import { validateSemanticFidelity } from '../ai/semanticFidelityValidator';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
 import { validateSQLFidelity } from '../security/sqlFidelityValidator';
 import { validateSQL } from '../security/sqlValidator';
-import { resolveMetricColumn } from '../ai/expressions/metricRegistry';
 
 describe('Metric Disambiguation & Canonical Resolution Test Suite', () => {
   const salesSchema: TableSchema = {

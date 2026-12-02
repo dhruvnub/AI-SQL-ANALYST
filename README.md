@@ -1,193 +1,58 @@
-<div align="center">
-  <img src="https://img.shields.io/badge/React-19.2.8-blue?style=for-the-badge&logo=react" alt="React" />
-  <img src="https://img.shields.io/badge/Vite-8.2.0-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/SQLite_WASM-Local_First-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
-  <img src="https://img.shields.io/badge/Tests-219_Passing-brightgreen?style=for-the-badge&logo=vitest" alt="Tests" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
-</div>
+# AI SQL Analyst
 
-<br />
+Ask questions about a spreadsheet and inspect the SQL, table, chart, and calculations behind the answer. The app runs SQLite in the browser and can answer common questions without a provider account.
 
-<div align="center">
-  <h1 align="center">AI SQL Analyst 🚀</h1>
-  <p align="center">
-    <strong>A secure, local-first, browser-based AI Business Intelligence platform.</strong>
-    <br />
-    Turn your natural language questions into executable SQL, instantly run them against your custom datasets completely within the browser, and visualize the results.
-    <br />
-  </p>
-</div>
+## Try it locally
 
----
+Use Node.js 24 and npm.
 
-## 🚀 Quick Overview
-
-**AI SQL Analyst** is a sophisticated client-side BI tool designed to democratize data analysis. It bridges the gap between natural language and database queries without sacrificing privacy or requiring complex infrastructure.
-
-Instead of uploading your sensitive CSV or Excel data to a cloud server, the platform builds an **in-memory SQLite database locally inside your browser using WebAssembly**. The application securely negotiates the schema semantics with an LLM, generates optimized SQL, validates the query against a custom Abstract Syntax Tree (AST) for security, and executes it directly on your machine.
-
-**[👉 View Live Demo](https://ai-sql-analyst-dun.vercel.app/)**
-
-*(Note: If you don't have CSV/Excel data on hand, you can load the built-in "100 Sales Records" demo dataset to test the AI capabilities instantly).*
-
----
-
-## ✨ Key Features
-
-- **Local-First Processing Engine**: Powered by `sql.js` (SQLite WASM), your row data is securely processed, mapped, and queried entirely within your browser. No data exfiltration.
-- **Natural Language to SQL**: Interrogates your custom datasets by leveraging Groq/OpenRouter LLMs. Ask questions like *"What are the top 5 products by total sales amount?"* and receive immediate data tables and charts.
-- **Abstract Syntax Tree (AST) Security Pipeline**: Generated SQL is never trusted blindly. A built-in AST parser strictly enforces read-only `SELECT` statements and blocks schema mutation (`DROP`, `DELETE`, `UPDATE`), preventing injection.
-- **Dynamic Schema Detection**: Upload multiple CSV/Excel files and the platform will automatically infer data types, establish primary keys, detect foreign key relationships, and generate an interactive ER Diagram.
-- **Semantic Fidelity Validation**: Verifies that the AI's generated query mathematically and logically aligns with your exact question intent before execution.
-- **Auto-Generated Visualizations**: Intelligently auto-detects the best Chart.js visualization (Bar, Line, Pie, Doughnut, Area) based on the resultant dataset, while still allowing manual overrides.
-
----
-
-## 🏗️ How It Works
-
-The platform operates on a rigid multi-stage pipeline designed for security, accuracy, and speed:
-
-```mermaid
-graph TD
-    User([User Uploads CSVs]) --> |PapaParse / SheetJS| Schema[Dynamic Schema Inference]
-    Schema --> |Table Creation| SQLite[(SQLite WASM In-Memory DB)]
-    
-    Query([Natural Language Query]) --> Extractor[Semantic Requirement Extraction]
-    Extractor --> Grounding[Schema Grounding]
-    Grounding --> Planner[AI Query Planner]
-    Planner --> Gen[SQL Generator]
-    
-    Gen --> AST[AST Security Validator]
-    AST --> |Safe SELECT| SQLite
-    
-    SQLite --> |Rows| Insights[Business Insights Generator]
-    SQLite --> |Rows| Chart[Chart & Visualization Engine]
-    
-    Insights --> UI([Premium Dashboard UI])
-    Chart --> UI
+```sh
+npm ci
+npm run dev
 ```
 
-### Pipeline Stages
-1. **Schema Inference**: Files are processed locally. The engine detects delimiters, infers strict types (Numbers, Dates, Strings), builds relationships, and creates the SQLite instance.
-2. **Semantic Extraction & Grounding**: Natural language is parsed to identify requested metrics, dimensions, and filters, mapping them specifically to the inferred local schema.
-3. **Planning & Generation**: The LLM acts purely as a semantic reasoning engine to generate a `QueryPlan`, which the application deterministically compiles into SQLite-dialect SQL.
-4. **AST Validation & Execution**: The AST validator asserts the query is a safe, read-only analytical query before passing it to the WebAssembly database.
-5. **Visualization**: The resulting rows are sent to a chart recommendation engine and rendered beautifully.
+Open the URL printed by Vite. Choose **Try demo dataset** to explore a five-table e-commerce dataset with four prewritten questions, or upload CSV, JSON, XLSX, and XLS files. The upload dialog previews the inferred schema and proposed relationships before creating the database. Review and confirm relationships before using them in an analysis.
 
----
+For your own data, try questions such as “How many rows are there in sales?” or “What is the total revenue by region?” Use the actual names in your dataset. **View SQL** shows the query, and **CSV** exports the returned values. Open the dataset name to inspect its schema, save a copy on this device, or forget a saved copy.
 
-## 🔒 Security & Privacy
+## How it works
 
-**Your row-level data never leaves your device.**
+1. A Web Worker parses imported files, inspects types and relationships, and loads a replacement SQLite database transactionally. A failed replacement leaves the previous dataset available.
+2. The question planner handles common aggregates and counts locally. When available, an explicitly configured Groq or OpenRouter account can help plan other questions.
+3. The execution path checks tables, columns, joins, and analytical requirements before compiling the plan. A SQL validator and SQLite's read-only setting enforce the query boundary.
+4. The app builds findings from SQLite results and displays the underlying table alongside the chart. Query history belongs to the active dataset.
 
-To generate accurate queries, only the **schema skeleton** (table names, column names, and data types) is securely transmitted to the LLM (Groq/OpenRouter). 
+## Data and privacy
 
-To ensure complete safety against AI hallucinations or injection attempts:
-- The `sqlValidator.ts` pipeline constructs a real Abstract Syntax Tree of the generated SQL.
-- **Blocked Operations**: `DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, `GRANT`, `REVOKE`, `PRAGMA`.
-- **Allowed Operations**: Strict `SELECT` statements with analytical clauses (`JOIN`, `GROUP BY`, `ORDER BY`, `LIMIT`, `HAVING`).
-- **Data Isolation**: Since the database is instantiated in-memory via WASM, refreshing the page permanently destroys the local database.
+- With no provider configured, import, planning, execution, and summaries run in your browser. The app serves its fonts and other runtime assets locally or uses system fonts.
+- Saving a personal Groq or OpenRouter key in Settings enables optional cloud planning for the current tab. When cloud planning is used, the provider receives the question, table and column names and types, and confirmed relationship names. Imported cells, query results, and summaries stay in the browser. Provider credentials are kept in memory and cleared on reload.
+- The **Save dataset on this device** action stores one copy in this browser profile's IndexedDB. **Forget saved dataset** removes that copy. Query history is session-only.
 
----
+## Supported queries and operating limits
 
-## 🛠️ Technology Stack
+The local planner supports row counts, common aggregates, rankings, date groupings, and selected derived metrics. Use exact field names for unfamiliar datasets. Unsupported or ambiguous questions can require a rephrase.
 
-| Layer | Technology | Purpose |
-|------|------------|---------|
-| **Frontend Framework** | React 19, Vite, TypeScript | Type-safe, high-performance UI foundation. |
-| **Styling & UI** | Tailwind CSS v4, Lucide Icons | Responsive, premium dark-mode SaaS aesthetics. |
-| **Local Database** | `sql.js` (SQLite WASM) | In-browser relational database querying. |
-| **Data Processing** | PapaParse, SheetJS | Lightning-fast client-side file parsing. |
-| **AI Integration** | Groq / OpenRouter | High-speed LLM semantic reasoning layer. |
-| **Visualization** | Chart.js (`react-chartjs-2`) | Dynamic data visualization. |
-| **Testing** | Vitest | 200+ unit & integration tests covering the pipeline. |
+Query execution has a 15-second deadline, a 10,000-row limit, and an 8 MiB result budget. Imports support files up to 25 MiB and datasets up to 20 tables and 2 million cells, with a maximum of 250,000 rows and 100 columns per table. Browser memory can impose a lower limit. Use filters or smaller files if a query or import reaches these bounds.
 
----
+Use ISO dates such as `2025-02-03` when a column's day and month order would otherwise be ambiguous. Currency values require a common currency for totals and averages. The app blocks cross-currency totals when it detects conflicting or missing currency codes.
 
-## 💻 Running Locally
+## Release
 
-### Prerequisites
-Make sure you have Node.js (v18+) installed.
+The public release is a static browser app. The Vercel configuration builds with Node.js 24 and publishes the `dist` directory. It sets a content security policy, prevents framing, restricts network connections to the app and its optional providers, and caches versioned assets. Deploy the build over HTTPS. For another host, apply the same headers and serve WebAssembly as `application/wasm`. The build needs no credentials or database service.
 
-### Installation
+After publishing, confirm that the hosted page loads over HTTPS, the response carries the security headers, and the built-in demo runs. If you enable optional cloud planning for a release, test your provider and model with a synthetic dataset and a personal key.
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/dhruvnub/AI-SQL-ANALYST.git
-   cd AI-SQL-ANALYST
-   ```
+## Verification
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Configure Environment Variables:
-   Create a `.env` file in the root directory (or use `.env.example` if available) and add your AI provider keys (e.g., `VITE_GROQ_API_KEY`).
-
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-5. Open your browser and navigate to `http://localhost:5173`.
-
----
-
-## 📸 Screenshots & Demo
-
-*(Note: To include screenshots in your fork/clone, add your images to the `public/` directory or a `docs/` folder, and link them here using standard Markdown syntax, e.g., `![Dashboard](docs/screenshot.png)`).*
-
-Recommended shots to capture:
-1. The **Upload & Schema ER Diagram** modal.
-2. The **Main Dashboard** with a generated Chart.js visualization.
-3. The **Query History Drawer**.
-
----
-
-## 🧪 Testing
-
-The platform includes a robust test suite ensuring the absolute reliability of the semantic engine, query planners, and AST security validators.
-
-Currently, **219 tests are passing** across the architecture.
-
-```bash
-# Run the complete Vitest test suite
-npm run test
+```sh
+npx playwright install chromium firefox webkit
+npm run verify
 ```
 
----
+The release check runs lint, unit tests, the dependency audit, and browser tests against the production build with its content security policy. Browser tests cover Chromium, Firefox, and WebKit. They verify the four demo answers, file imports, a 100,000-row CSV, failed replacement and persistence, keyboard navigation, security headers, and provider requests using mocked responses. GitHub Actions runs the same release check.
 
-## 🤔 Design Decisions & Architecture
+## Built with
 
-### Why SQLite WebAssembly?
-Processing gigabytes of CSV data in standard JavaScript arrays for analytical grouping, joining, and window functions is highly inefficient. Compiling SQLite to WASM provides a robust, standardized relational engine natively in the browser without network latency.
+React, TypeScript, Vite, sql.js, Chart.js, Papa Parse, SheetJS, Vitest, and Playwright.
 
-### Why AST validation?
-LLMs are probabilistic. Even with strict prompting, they can hallucinate malicious or destructive SQL (e.g., `DROP TABLE`). Validating via Regex is inherently flawed. Parsing the query into a deterministic AST guarantees that only analytical reads are executed.
-
-### Why separate "Semantic Planning" from "SQL Generation"?
-Rather than asking the LLM to output raw SQL immediately, the architecture forces the LLM to output a structured JSON `QueryPlan`. This allows the application to cleanly intercept the logic, perform schema grounding, validate fidelity, and fall back to deterministic algorithms if the LLM struggles with dialect syntax.
-
----
-
-## ⚠️ Limitations
-
-- **Browser Memory Limits**: Because the SQLite database is mounted in-memory via WASM, dataset size is practically constrained by the browser's available RAM allocation (typically smooth up to ~250MB of raw CSV data).
-- **Ephemeral State**: Data is not persistently stored. Refreshing the browser flushes the WASM memory pool completely.
-- **Complex Analytics**: Advanced window functions or recursive CTEs may occasionally confuse the AI planner, though it gracefully degrades to simpler grouping logic.
-
----
-
-## 👨‍💻 Author
-
-**Dhruv Raturi**  
-B.Tech Artificial Intelligence & Data Science  
-Ramrao Adik Institute of Technology  
-- GitHub: [@dhruvnub](https://github.com/dhruvnub)
-
----
-<div align="center">
-  <i>If you found this project interesting, please consider leaving a ⭐ on the repository!</i>
-</div>
+**Author** · Dhruv Raturi ([dhruvnub](https://github.com/dhruvnub))

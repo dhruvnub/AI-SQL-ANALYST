@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from './preferences';
 import { AIProvider, AIModelOption, GROQ_MODELS, LLMChatOptions, LLMMessage, LLMResponse, ProviderType } from './types';
 
 const STORAGE_KEY_API_KEY = 'aisql_groq_api_key';
@@ -13,42 +14,20 @@ export class GroqProvider implements AIProvider {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const storedKey = localStorage.getItem(STORAGE_KEY_API_KEY);
-      if (storedKey) {
-        this.customApiKey = storedKey;
-      }
-      const storedModel = localStorage.getItem(STORAGE_KEY_MODEL);
+      writePreference(STORAGE_KEY_API_KEY, null);
+      const storedModel = readPreference(STORAGE_KEY_MODEL);
       if (storedModel && GROQ_MODELS.some((m) => m.id === storedModel)) {
         this.selectedModel = storedModel;
       }
     }
   }
 
-  /**
-   * Returns current active API key (from localStorage or Vite env).
-   * Stored locally in this browser.
-   */
   getApiKey(): string | null {
-    if (this.customApiKey) return this.customApiKey;
-    const envKey = (import.meta as any).env?.VITE_GROQ_API_KEY;
-    if (envKey && typeof envKey === 'string' && envKey.trim().length > 0) {
-      return envKey.trim();
-    }
-    return null;
+    return this.customApiKey;
   }
 
-  /**
-   * Sets or clears the browser-local API key.
-   */
   setApiKey(key: string | null): void {
-    this.customApiKey = key ? key.trim() : null;
-    if (typeof window !== 'undefined') {
-      if (key && key.trim()) {
-        localStorage.setItem(STORAGE_KEY_API_KEY, key.trim());
-      } else {
-        localStorage.removeItem(STORAGE_KEY_API_KEY);
-      }
-    }
+    this.customApiKey = key?.trim() || null;
   }
 
   hasApiKey(): boolean {
@@ -75,7 +54,7 @@ export class GroqProvider implements AIProvider {
     if (GROQ_MODELS.some((m) => m.id === modelId)) {
       this.selectedModel = modelId;
       if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_MODEL, modelId);
+        writePreference(STORAGE_KEY_MODEL, modelId);
       }
     }
   }
@@ -94,7 +73,7 @@ export class GroqProvider implements AIProvider {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       throw new Error(
-        'Groq API key is missing. Please enter your API key in Settings or configure VITE_GROQ_API_KEY.'
+        'Groq API key is missing. Please enter your API key in Settings.'
       );
     }
 
@@ -125,8 +104,6 @@ export class GroqProvider implements AIProvider {
           }),
           signal: controller.signal,
         });
-
-        clearTimeout(timeoutId);
 
         if (!response.ok) {
           let errorDetails = `HTTP ${response.status} ${response.statusText}`;
@@ -184,14 +161,15 @@ export class GroqProvider implements AIProvider {
             : undefined,
         };
       } catch (err: any) {
-        clearTimeout(timeoutId);
         if (err.name === 'AbortError') {
           throw new Error(`Groq request timed out after ${timeoutMs / 1000}s.`);
         }
         if (attempt > maxRetries || err.message?.includes('Authentication Failed') || err.message?.includes('Rate Limit')) {
           throw err;
         }
-        await new Promise((r) => setTimeout(r, attempt * 500));
+        await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 
@@ -212,6 +190,7 @@ export class GroqProvider implements AIProvider {
     try {
       const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
+        signal: AbortSignal.timeout(12_000),
         headers: {
           'Authorization': `Bearer ${keyToTest}`,
           'Content-Type': 'application/json',

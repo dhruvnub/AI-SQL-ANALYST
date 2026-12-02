@@ -4,7 +4,6 @@ import {
   Table as TableIcon,
   Calculator,
   Filter,
-  Layers,
   ArrowUpDown,
   ChevronDown,
   ChevronUp,

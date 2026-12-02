@@ -1,11 +1,8 @@
 import { TableSchema, ColumnSchema } from '../data/dataTypes';
 import {
   SemanticRequirements,
-  ExtractedMetricRequirement,
-  ExtractedDimensionRequirement,
-  ExtractedFilterRequirement,
 } from './semanticExtractor';
-import { resolveMetricColumn, resolveDateColumn, isIdColumn } from './expressions/metricRegistry';
+import { resolveMetricColumn, resolveDateColumn } from './expressions/metricRegistry';
 
 export type GroundingStatus =
   | 'READY'
@@ -301,7 +298,7 @@ export function groundSemanticRequirements(
     let resolvedCol: ColumnSchema | undefined;
 
     if (filt.operator === 'YEAR') {
-      const dateCol = resolveDateColumn(columns);
+      const dateCol = groundedTime?.dateColumn ?? resolveDateColumn(columns);
       groundedFilters.push({
         sourceColumn: dateCol,
         table: primaryTable.name,

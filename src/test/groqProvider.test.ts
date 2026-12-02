@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GroqProvider } from '../ai/providers/groqProvider';
-import { providerManager } from '../ai/providers/providerManager';
-import { GROQ_MODELS, OPENROUTER_MODELS } from '../ai/providers/types';
-import { createQueryPlanWithAI, createFallbackQueryPlan } from '../ai/queryPlanner';
+import { buildQueryPlanPrompt, createQueryPlanWithAI } from '../ai/queryPlanner';
 import { TableSchema } from '../data/dataTypes';
 
 describe('Groq Provider & AI Layer Architecture Test Suite', () => {
@@ -237,5 +235,15 @@ describe('Groq Provider & AI Layer Architecture Test Suite', () => {
     const failRes = await groq.testConnection('gsk_invalid_key');
     expect(failRes.success).toBe(false);
     expect(failRes.message).toContain('Authentication failed');
+  });
+
+  it('keeps provider keys in the instance and excludes row samples from planning prompts', () => {
+    expect(new GroqProvider().getApiKey()).toBeNull();
+    expect(window.localStorage.getItem('aisql_groq_api_key')).toBeNull();
+    const prompt = buildQueryPlanPrompt('Summarize by region', [sampleSchema]);
+    expect(prompt).toContain('Summarize by region');
+    expect(prompt).toContain('total_revenue');
+    expect(prompt).not.toContain('Europe');
+    expect(prompt).not.toContain('50000');
   });
 });

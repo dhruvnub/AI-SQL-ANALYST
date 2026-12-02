@@ -118,7 +118,9 @@ export function validateSemanticFidelity(
       const yearStr = String(gf.value);
       const hasYearFilter = plan.filters?.some(
         (f) =>
-          (f.operator === 'YEAR' || f.dateExtraction === 'YEAR') &&
+          (f.operator === 'YEAR' || (f.dateExtraction === 'YEAR' && f.operator === '=')) &&
+          f.field.toLowerCase() === gf.sourceColumn.toLowerCase() &&
+          (f.table ?? plan.tables[0]) === gf.table &&
           String(f.value) === yearStr
       );
       const hasPeriodComparisonYear =
@@ -146,7 +148,9 @@ export function validateSemanticFidelity(
       const valMatches =
         String(f.value).toLowerCase() === String(gf.value).toLowerCase() ||
         (Array.isArray(f.value) && f.value.some((v) => String(v).toLowerCase() === String(gf.value).toLowerCase()));
-      return colMatches && valMatches;
+      const sameOperator = f.operator === gf.operator ||
+        (['!=', '<>'].includes(f.operator) && ['!=', '<>'].includes(gf.operator));
+      return colMatches && valMatches && sameOperator && (f.table ?? plan.tables[0]) === gf.table;
     });
 
     if (!filterFound) {

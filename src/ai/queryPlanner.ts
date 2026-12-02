@@ -1,4 +1,4 @@
-import { TableSchema, ColumnSchema } from '../data/dataTypes';
+import { TableSchema, ColumnSchema, RelationshipCandidate } from '../data/dataTypes';
 
 export type TableInfo = TableSchema;
 export type ColumnInfo = ColumnSchema;
@@ -1546,21 +1546,31 @@ export function createFallbackQueryPlan(
 /**
  * Builds the LLM prompt instructing Gemini to produce a structured QueryPlan JSON.
  */
-export function buildQueryPlanPrompt(question: string, rawTables: (TableSchema | any)[]): string {
-  const tables = rawTables as TableSchema[];
-  const schemaSummary = tables
+export function buildQueryPlanPrompt(
+  question: string,
+  rawTables: TableSchema[],
+  relationships: RelationshipCandidate[] = [],
+): string {
+  const schemaSummary = rawTables
     .map((t) => {
       const colDefs = t.columns
         .map((c: any) => `    - ${c.name} (${c.sqliteType}${c.inferredType !== c.sqliteType ? `, inferred ${c.inferredType}` : ''})`)
         .join('\n');
-      return `Table: "${t.name}" (Rows: ~${t.rowCount})\n  Columns:\n${colDefs}`;
+      return `Table: "${t.name}"\n  Columns:\n${colDefs}`;
     })
     .join('\n\n');
+
+  const confirmedJoins = relationships.filter(rel => rel.confirmed)
+    .map(rel => rel.sourceTable + '.' + rel.sourceColumn + ' -> ' + rel.targetTable + '.' + rel.targetColumn)
+    .join('\n');
 
   return `You are an expert analytical SQL planner. You are planning a SQLite query to answer the user's natural language analytical question.
 
 DATABASE SCHEMA:
 ${schemaSummary}
+
+CONFIRMED RELATIONSHIPS:
+${confirmedJoins || 'None'}
 
 USER QUESTION:
 "${question}"
@@ -1586,7 +1596,7 @@ CRITICAL INSTRUCTIONS:
       "table": string (exact table name),
       "aggregation": "SUM" | "AVG" | "COUNT" | "DISTINCT_COUNT" | "MIN" | "MAX" | "NONE",
       "alias": string (descriptive alias),
-      "customExpression": string (optional SQLite SQL fragment, e.g. "ROUND(SUM(total_profit) * 100.0 / NULLIF(SUM(total_revenue), 0), 2)")
+      "expression": object (optional typed expression tree for derived metrics)
     }
   ],
   "filters": [
@@ -1620,7 +1630,9 @@ CRITICAL INSTRUCTIONS:
 }
 
 3. Calculations:
-   - For profit margin %, use customExpression: "ROUND(SUM(total_profit) * 100.0 / NULLIF(SUM(total_revenue), 0), 2)" with alias "profit_margin"
+   - Use only the confirmed relationships. Never add a table that has no join.
+   - Never include SQL strings. Expression nodes use "type" values "column", "aggregate", "constant", "binary", "nullIf", or "round". For example {"type":"aggregate","function":"SUM","expression":{"type":"column","column":"total_revenue"}}.
+   - If an explicit measure or time column cannot be resolved, leave the plan empty so the app can request clarification.
    - For period growth rate % (e.g. 2014 to 2015), set "periodComparison": { "type": "YoY", "metricField": "<metric_column>", "periodA": "2014", "periodB": "2015", "comparisonFormula": "growth_rate" } and include metric with alias "growth_rate_pct"
    - For period absolute difference (e.g. difference between 2014 and 2015), set "periodComparison": { "type": "YoY", "metricField": "<metric_column>", "periodA": "2014", "periodB": "2015", "comparisonFormula": "difference" } and include metric with alias "<metric_column>_diff"
    - For monthly trend, extract date with "dateExtraction": "YEAR_MONTH" and alias "order_month"
@@ -1647,7 +1659,7 @@ export async function createQueryPlanWithAI(
     return createFallbackQueryPlan(question, tables, relationships);
   }
 
-  const prompt = buildQueryPlanPrompt(question, tables);
+  const prompt = buildQueryPlanPrompt(question, tables, relationships);
 
   try {
     const res = await activeProvider.chatCompletion([

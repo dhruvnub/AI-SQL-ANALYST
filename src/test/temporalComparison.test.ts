@@ -3,14 +3,10 @@ import { TableSchema } from '../data/dataTypes';
 import { createFallbackQueryPlan, validateQueryPlan } from '../ai/queryPlanner';
 import { generateSQLFromPlan } from '../ai/sqlGenerator';
 import {
-  caseWhen,
-  strftimeExpr,
   createPeriodGrowthExpression,
-  createPeriodDifferenceExpression,
-  createConditionalSumExpression,
   compileMetricExpression,
 } from '../ai/expressions/metricExpression';
-import { MetricRegistry, resolveMetricColumn } from '../ai/expressions/metricRegistry';
+import { resolveMetricColumn } from '../ai/expressions/metricRegistry';
 import { extractSemanticRequirements } from '../ai/semanticExtractor';
 import { groundSemanticRequirements } from '../ai/schemaGrounding';
 import { validateSemanticFidelity } from '../ai/semanticFidelityValidator';

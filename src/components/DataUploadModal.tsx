@@ -1,3 +1,4 @@
+import { ModalFrame } from './ModalFrame';
 import React, { useState, useRef } from 'react';
 import {
   UploadCloud,
@@ -10,19 +11,15 @@ import {
   ArrowRight,
   Database,
   Link,
-  Plus,
-  Sparkles,
 } from 'lucide-react';
-import { loadFile } from '../data/dataLoader';
-import { analyzeDataset } from '../data/schemaAnalyzer';
-import { detectRelationships } from '../data/relationshipDetector';
+import { inspectInWorker, parseFileInWorker } from '../data/browserDatabase';
 import { RawParsedTable, RelationshipCandidate, TableSchema } from '../data/dataTypes';
 import { get100SalesRecordsData } from '../data/salesDataset';
 
 interface DataUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onDatasetReady: (tables: RawParsedTable[], schemas: TableSchema[], relationships: RelationshipCandidate[], datasetName: string) => Promise<void>;
+  onDatasetReady: (tables: RawParsedTable[], schemas: TableSchema[], relationships: RelationshipCandidate[], datasetName: string, currency?: string, currencySymbol?: string, currencyCodes?: string[]) => Promise<void>;
 }
 
 export const DataUploadModal: React.FC<DataUploadModalProps> = ({
@@ -37,104 +34,68 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
   const [parsedTables, setParsedTables] = useState<RawParsedTable[]>([]);
   const [schemas, setSchemas] = useState<TableSchema[]>([]);
   const [relationships, setRelationships] = useState<RelationshipCandidate[]>([]);
+  const [currency, setCurrency] = useState<{ currency?: string; currencySymbol?: string; currencyCodes?: string[] }>({});
   const [datasetName, setDatasetName] = useState('Uploaded Business Dataset');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  const handleFiles = async (files: FileList | File[]) => {
-    if (!files || files.length === 0) return;
+  const updateTables = async (tables: RawParsedTable[]) => {
+    const inspected = await inspectInWorker(tables);
+    setParsedTables(tables);
+    setSchemas(inspected.schemas);
+    setRelationships(inspected.relationships);
+    setCurrency({ currency: inspected.currency, currencySymbol: inspected.currencySymbol, currencyCodes: inspected.currencyCodes });
+  };
+
+  const processTables = async (operation: () => Promise<void>) => {
+    if (isParsing) return;
     setIsParsing(true);
     setErrorMessage(null);
-
     try {
-      const allParsed: RawParsedTable[] = [...parsedTables];
-      const seenNames = new Set(allParsed.map((t) => t.name));
-
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const loadedTables = await loadFile(file);
-
-        for (const tbl of loadedTables) {
-          let uniqueName = tbl.name;
-          let counter = 1;
-          while (seenNames.has(uniqueName)) {
-            uniqueName = `${tbl.name}_${counter++}`;
-          }
-          tbl.name = uniqueName;
-          seenNames.add(uniqueName);
-          allParsed.push(tbl);
-        }
-      }
-
-      if (allParsed.length === 0) {
-        throw new Error('No valid tabular data found in the uploaded file(s).');
-      }
-
-      // Analyze schemas
-      const analyzedSchemas = analyzeDataset(allParsed);
-      // Detect relationships
-      const detectedRels = detectRelationships(analyzedSchemas, allParsed);
-
-      setParsedTables(allParsed);
-      setSchemas(analyzedSchemas);
-      setRelationships(detectedRels);
-
-      if (allParsed.length === 1) {
-        setDatasetName(`${allParsed[0].name.toUpperCase()} Data`);
-      } else {
-        setDatasetName(`Multi-Table Dataset (${allParsed.length} tables)`);
-      }
-    } catch (err: any) {
-      console.error('File parsing error:', err);
-      setErrorMessage(err.message || 'Failed to parse file.');
+      await operation();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not process the dataset.');
     } finally {
       setIsParsing(false);
     }
   };
 
-  const handleLoadSampleSales = () => {
-    setIsParsing(true);
-    setErrorMessage(null);
-    try {
-      const salesTable = get100SalesRecordsData();
-      const allParsed = [salesTable];
-      const analyzedSchemas = analyzeDataset(allParsed);
-      const detectedRels = detectRelationships(analyzedSchemas, allParsed);
-
-      setParsedTables(allParsed);
-      setSchemas(analyzedSchemas);
-      setRelationships(detectedRels);
-      setDatasetName('100 Sales Records (Global)');
-    } catch (err: any) {
-      setErrorMessage(`Failed to load sample: ${err.message}`);
-    } finally {
-      setIsParsing(false);
+  const handleFiles = (files: FileList | File[]) => processTables(async () => {
+    if (!files.length) return;
+    const allParsed = [...parsedTables];
+    const names = new Set(allParsed.map(table => table.name));
+    for (const file of Array.from(files)) {
+      const loaded = await parseFileInWorker(file);
+      for (const table of loaded) {
+        let name = table.name;
+        let suffix = 1;
+        while (names.has(name)) name = table.name + '_' + suffix++;
+        names.add(name);
+        allParsed.push({ ...table, name });
+      }
     }
-  };
+    if (!allParsed.length) throw new Error('No valid tabular data was found.');
+    await updateTables(allParsed);
+    setDatasetName(allParsed.length === 1
+      ? allParsed[0].name.toUpperCase() + ' Data'
+      : 'Multi-Table Dataset (' + allParsed.length + ' tables)');
+  });
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
+  const handleLoadSampleSales = () => processTables(async () => {
+    await updateTables([get100SalesRecordsData()]);
+    setDatasetName('100 Sales Records (Global)');
+  });
+
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files) {
-      handleFiles(e.dataTransfer.files);
-    }
+    void handleFiles(event.dataTransfer.files);
   };
 
-  const handleRemoveTable = (index: number) => {
-    const updated = [...parsedTables];
-    updated.splice(index, 1);
-    setParsedTables(updated);
-    if (updated.length > 0) {
-      const newSchemas = analyzeDataset(updated);
-      setSchemas(newSchemas);
-      setRelationships(detectRelationships(newSchemas, updated));
-    } else {
-      setSchemas([]);
-      setRelationships([]);
-    }
-  };
+  const handleRemoveTable = (index: number) =>
+    processTables(() => updateTables(parsedTables.filter((_, tableIndex) => tableIndex !== index)));
 
   const handleToggleRel = (relId: string) => {
     setRelationships((prev) =>
@@ -146,7 +107,11 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
     if (parsedTables.length === 0 || schemas.length === 0) return;
     setIsParsing(true);
     try {
-      await onDatasetReady(parsedTables, schemas, relationships, datasetName);
+      await onDatasetReady(parsedTables, schemas, relationships, datasetName, currency.currency, currency.currencySymbol, currency.currencyCodes);
+      setParsedTables([]);
+      setSchemas([]);
+      setRelationships([]);
+      setCurrency({});
       onClose();
     } catch (err: any) {
       setErrorMessage(`Failed to build SQLite database: ${err.message}`);
@@ -156,95 +121,54 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--accent-color)] border border-[var(--surface-border)]">
-              <UploadCloud className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
-                Upload Business Data
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Drag and drop CSV, JSON, or Excel files to create an in-browser SQLite database
-              </p>
-            </div>
+    <ModalFrame label="Upload business data" onClose={onClose} canClose={!isParsing} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-overlay)]">
+      <div className="dialog-card relative w-full max-w-3xl rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+        <header className="upload-heading">
+          <div>
+            <h2>Upload business data</h2>
+            <p>Choose files to build a local SQLite database</p>
           </div>
-
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <X className="h-5 w-5" />
+          <button type="button" className="icon-button" aria-label="Close upload business data" disabled={isParsing} onClick={onClose}>
+            <X aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        {/* Dropzone Area */}
         <div className="space-y-3">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".csv,.json,.xlsx,.xls"
+            onChange={event => {
+              if (event.target.files) handleFiles(event.target.files);
+              event.target.value = '';
             }}
+            className="hidden"
+          />
+          <button
+            type="button"
+            className={'file-drop' + (isDragging ? ' is-dragging' : '')}
+            disabled={isParsing}
+            onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all cursor-pointer ${
-              isDragging
-                ? 'border-[var(--accent-color)] bg-[var(--accent-subtle)]'
-                : 'border-[var(--surface-border)] bg-[var(--bg-main)] hover:border-[var(--text-muted)] hover:bg-[var(--surface-card)]'
-            }`}
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".csv,.json,.xlsx,.xls"
-              onChange={(e) => e.target.files && handleFiles(e.target.files)}
-              className="hidden"
-            />
-
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--surface-card)] border border-[var(--surface-border)] text-[var(--accent-color)] mb-3 group-hover:scale-110 transition-transform">
-              {isParsing ? (
-                <Loader2 className="h-7 w-7 animate-spin text-[var(--accent-color)]" />
-              ) : (
-                <UploadCloud className="h-7 w-7 text-[var(--accent-color)]" />
-              )}
-            </div>
-
-            <p className="text-sm font-bold text-[var(--text-primary)] mb-1">
-              {isDragging ? 'Drop files here' : 'Drop your data files here, or click to browse'}
-            </p>
-            <p className="text-xs text-[var(--text-secondary)] mb-3">
-              Supports CSV, JSON, and Excel (XLSX/XLS) • Multiple files create separate relational tables
-            </p>
-            <div className="flex items-center space-x-2">
-              <span className="rounded bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-mono text-[var(--text-muted)] border border-[var(--surface-border)]">
-                CSV
-              </span>
-              <span className="rounded bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-mono text-[var(--text-muted)] border border-[var(--surface-border)]">
-                JSON
-              </span>
-              <span className="rounded bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-mono text-[var(--text-muted)] border border-[var(--surface-border)]">
-                XLSX
-              </span>
-            </div>
-          </div>
+            {isParsing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
+            <strong>{isParsing ? 'Reading files…' : isDragging ? 'Drop files here' : 'Choose files or drop them here'}</strong>
+            <span>CSV, JSON, XLSX, or XLS</span>
+          </button>
 
           {/* Quick Sample Dataset Bar */}
-          <div className="flex items-center justify-between rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--surface-border)] px-4 py-2 text-sm text-[var(--text-secondary)]">
             <div className="flex items-center space-x-2">
-              <Sparkles className="h-4 w-4 text-[var(--accent-color)] shrink-0" />
-              <span>Want to test immediately? Load our 100 Sales Records benchmark dataset:</span>
+              <span>Start with the 100-row sales sample</span>
             </div>
             <button
               type="button"
               onClick={handleLoadSampleSales}
               disabled={isParsing}
-              className="inline-flex items-center space-x-1.5 rounded-lg bg-[var(--accent-subtle)] px-3 py-1.5 font-semibold text-[var(--accent-color)] hover:bg-[var(--accent-color)] hover:text-[var(--text-primary)] transition-colors shadow-sm disabled:opacity-50"
+              className="ui-button ui-button--secondary ui-button--small"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>Load 100 Sales Records</span>
@@ -264,15 +188,15 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
         {parsedTables.length > 0 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                Parsed Tables ({parsedTables.length})
+              <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
+                Tables to import ({parsedTables.length})
               </h3>
               <input
                 type="text"
                 value={datasetName}
                 onChange={(e) => setDatasetName(e.target.value)}
-                placeholder="Dataset Name"
-                className="rounded-lg border border-[var(--surface-border)] bg-[var(--bg-main)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--text-muted)] focus:outline-none"
+                placeholder="Dataset name" aria-label="Dataset name"
+                className="rounded-lg border border-[var(--surface-border)] bg-[var(--bg-main)] px-3 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--text-muted)] focus:outline-none"
               />
             </div>
 
@@ -294,7 +218,7 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
 
                     <div className="flex items-center space-x-2">
                       <TableIcon className="h-4 w-4 text-[var(--accent-color)]" />
-                      <span className="font-bold text-sm text-[var(--text-primary)] font-mono">{tbl.name}</span>
+                      <span className="font-semibold text-sm text-[var(--text-primary)] font-mono">{tbl.name}</span>
                     </div>
 
                     <div className="text-xs text-[var(--text-muted)] space-y-0.5">
@@ -310,13 +234,13 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
                       {tbl.headers.slice(0, 5).map((h) => (
                         <span
                           key={h}
-                          className="rounded bg-[var(--bg-main)] border border-[var(--surface-border)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] font-mono"
+                          className="rounded bg-[var(--bg-main)] border border-[var(--surface-border)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)] font-mono"
                         >
                           {h}
                         </span>
                       ))}
                       {tbl.headers.length > 5 && (
-                        <span className="text-[10px] text-[var(--text-muted)] py-0.5">
+                        <span className="text-xs text-[var(--text-muted)] py-0.5">
                           +{tbl.headers.length - 5} more
                         </span>
                       )}
@@ -333,7 +257,7 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
           <div className="space-y-2 border-t border-[var(--surface-border)] pt-4">
             <div className="flex items-center space-x-2">
               <Link className="h-4 w-4 text-[var(--accent-color)]" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
                 Detected Cross-Table Relationships ({relationships.length})
               </h3>
             </div>
@@ -343,7 +267,7 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
                 <div
                   key={rel.id}
                   onClick={() => handleToggleRel(rel.id)}
-                  className={`flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                  className={`flex items-center justify-between p-3 rounded-lg border text-xs cursor-pointer transition-colors ${
                     rel.confirmed
                       ? 'border-[var(--success-color)]/30 bg-[var(--success-color)]/5 text-[var(--success-color)]'
                       : 'border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-muted)] hover:border-[var(--text-secondary)]'
@@ -357,7 +281,7 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
                       {rel.sourceTable}.{rel.sourceColumn} ➔ {rel.targetTable}.{rel.targetColumn}
                     </span>
                   </div>
-                  <span className="text-[11px] text-[var(--text-muted)]">
+                  <span className="text-xs text-[var(--text-muted)]">
                     {rel.confidence} Confidence ({rel.overlapPercentage}% match)
                   </span>
                 </div>
@@ -370,7 +294,8 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
         <div className="flex items-center justify-between border-t border-[var(--surface-border)] pt-4">
           <button
             onClick={onClose}
-            className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)] transition-colors"
+            disabled={isParsing}
+            className="ui-button ui-button--secondary"
           >
             Cancel
           </button>
@@ -378,11 +303,11 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
           <button
             onClick={handleFinalSubmit}
             disabled={parsedTables.length === 0 || isParsing}
-            className="inline-flex items-center space-x-2 rounded-xl bg-[var(--accent-color)] px-5 py-2 text-xs font-bold text-[#09090b] hover:opacity-90 transition-all disabled:opacity-50"
+            className="ui-button ui-button--primary"
           >
             {isParsing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin text-[#09090b]" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Building SQLite Database...</span>
               </>
             ) : (
@@ -395,6 +320,6 @@ export const DataUploadModal: React.FC<DataUploadModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 };

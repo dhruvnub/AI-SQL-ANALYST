@@ -5,7 +5,6 @@ import {
   Sparkles,
   UploadCloud,
   CheckCircle2,
-  FileSpreadsheet,
   ArrowRight,
   ShieldCheck,
   Cpu,
